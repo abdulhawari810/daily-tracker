@@ -10,8 +10,11 @@ lerna-debug.log*
 node_modules
 dist
 gen
-!src-tauri/gen/
-!src-tauri/gen/android/
+target
+src-tauri/target/
+src-tauri/gen/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/.gradle/
 dist-ssr
 *.local
 
