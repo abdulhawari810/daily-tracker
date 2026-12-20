@@ -63,6 +63,32 @@ function setAndroidImmersive(enabled) {
   }
 }
 
+/**
+ * Kunci orientasi layar Android ke orientasi saat ini. Dipakai saat tombol
+ * rotate ditekan: rotasi visual sudah diatur lewat CSS, jadi sensor tidak
+ * boleh ikut memutar layar (menyebabkan rotasi ganda).
+ */
+async function lockScreenOrientation() {
+  if (!IS_ANDROID) return;
+  try {
+    const orientation = screen.orientation;
+    if (!orientation?.lock) return;
+    const current = orientation.type || "portrait-primary";
+    await orientation.lock(current);
+  } catch {
+    // API tidak didukung / ditolak: abaikan, rotasi CSS tetap jalan.
+  }
+}
+
+function unlockScreenOrientation() {
+  if (!IS_ANDROID) return;
+  try {
+    screen.orientation?.unlock?.();
+  } catch {
+    // abaikan
+  }
+}
+
 export default function VideoPlayer({
   video,
   hasPrev,
@@ -216,6 +242,7 @@ export default function VideoPlayer({
         setRotated(false);
         setImmersive(false);
         setAndroidImmersive(false);
+        unlockScreenOrientation();
         if (document.fullscreenElement) {
           document.exitFullscreen().catch(() => {});
         }
@@ -231,8 +258,9 @@ export default function VideoPlayer({
     window.addEventListener("popstate", onPopState);
     return () => {
       window.removeEventListener("popstate", onPopState);
-      // Pastikan immersive selalu dilepas saat player ditutup.
+      // Pastikan immersive & kunci orientasi selalu dilepas saat player ditutup.
       setAndroidImmersive(false);
+      unlockScreenOrientation();
     };
   }, []);
 
@@ -278,9 +306,14 @@ export default function VideoPlayer({
     }
     if (IS_ANDROID) {
       // Fullscreen asli via immersive mode native (auto rotate aktif).
-      const next = !(rotate || immersive);
+      const next = !(rotated || immersive);
       setRotated(next);
       applyImmersive(next);
+      if (next) {
+        await lockScreenOrientation();
+      } else {
+        unlockScreenOrientation();
+      }
       return;
     }
     try {
@@ -295,6 +328,13 @@ export default function VideoPlayer({
       const next = !rotated;
       setRotated(next);
       applyImmersive(next);
+      // Rotasi visual sudah diatur CSS, jadi kunci orientasi agar sensor
+      // Android tidak ikut memutar layar (rotasi ganda).
+      if (next) {
+        await lockScreenOrientation();
+      } else {
+        unlockScreenOrientation();
+      }
       return;
     }
     // Desktop: coba kunci orientasi native, fallback rotasi visual.
