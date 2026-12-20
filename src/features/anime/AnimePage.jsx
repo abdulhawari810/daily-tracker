@@ -1,22 +1,23 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Clock,
-  FileText,
   Film,
   FolderOpen,
-  Image,
+  Image as ImageIcon,
   KeyRound,
-  LayoutGrid,
-  List,
+  Layers,
   Loader2,
   Lock,
   LogOut,
-  Music,
+  Pencil,
   Phone,
+  Play,
   RefreshCw,
   Search,
   Send,
+  Trash2,
+  UploadCloud,
   X,
 } from "lucide-react";
 
@@ -25,36 +26,38 @@ import { FastInput } from "@/components/ui/fast-input";
 import VideoPlayer from "./VideoPlayer";
 import { formatBytes, formatDate, formatDuration } from "./format";
 import {
-  buildFolderTree,
-  collectItems,
-  countItems,
-  folderLabel,
-  getNode,
-} from "./folders";
+  episodeLabel,
+  fileToVideo,
+  groupAnimeFiles,
+  playableFiles,
+} from "./library";
 import { clearAllProgress, getHistory } from "./progress";
+import {
+  animeKeys,
+  useAnimeFiles,
+  useDeleteAnimeFile,
+  useImportFromTelegram,
+  useUpdateAnimeFile,
+} from "./useAnimeFiles";
 import {
   useTgLoginCode,
   useTgLoginPassword,
   useTgLoginStart,
   useTgLogout,
-  useTgMedia,
   useTgSaveConfig,
   useTgStatus,
   useTgThumb,
 } from "./useTelegram";
 import { useQueryClient } from "@tanstack/react-query";
-import { tgKeys } from "./useTelegram";
-
-const TYPE_ICONS = {
-  "@photo": Image,
-  "@video": Film,
-  "@audio": Music,
-  "@document": FileText,
-};
 
 function mutationError(...mutations) {
   const failed = mutations.find((m) => m.error);
   return failed ? String(failed.error) : "";
+}
+
+function uploadedAtSeconds(file) {
+  const ms = Date.parse(file?.uploadedAt || "");
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
 }
 
 /* ==================== Panel koneksi / login ==================== */
@@ -293,15 +296,24 @@ function ConnectPanel({ status }) {
   );
 }
 
-/* ==================== Thumbnail video ==================== */
+/* ==================== Thumbnail dari Telegram ==================== */
 
-function VideoThumb({ video, className = "aspect-video" }) {
+/**
+ * Thumbnail untuk file yang sudah tercatat di library lokal.
+ * Unduhan baru dimulai saat kartu terlihat di layar.
+ */
+function FileThumb({
+  file,
+  className = "h-14 w-24",
+  iconClassName = "size-4",
+}) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
+  const messageId = file?.telegramMessageId;
 
   useEffect(() => {
     const element = ref.current;
-    if (!element || !video.hasThumb) return undefined;
+    if (!element || !messageId) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -313,9 +325,10 @@ function VideoThumb({ video, className = "aspect-video" }) {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [video.hasThumb]);
+  }, [messageId]);
 
-  const thumb = useTgThumb(video.messageId, visible && video.hasThumb);
+  const thumb = useTgThumb(messageId, visible && Boolean(messageId));
+  const Icon = file?.fileType === "image" ? ImageIcon : Film;
 
   return (
     <div
@@ -326,68 +339,43 @@ function VideoThumb({ video, className = "aspect-video" }) {
       {thumb.data ? (
         <img src={thumb.data} alt="" className="size-full object-cover" />
       ) : thumb.isFetching ? (
-        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        <Loader2 className={`${iconClassName} animate-spin text-muted-foreground`} />
       ) : (
-        <Film className="size-5 text-muted-foreground" />
-      )}
-      {video.duration > 0 && (
-        <span className="absolute bottom-1.5 right-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
-          {formatDuration(video.duration)}
-        </span>
+        <Icon className={`${iconClassName} text-muted-foreground`} />
       )}
     </div>
   );
 }
 
-/* ==================== Library ==================== */
+/* ==================== Level 1-3 ==================== */
 
-function VideoCard({ video, onOpen }) {
+function AnimeCard({ anime, onOpen }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       className="group flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-2 text-left transition-colors hover:border-foreground/40"
     >
-      <VideoThumb video={video} />
+      <FileThumb
+        file={anime.cover}
+        className="aspect-video w-full"
+        iconClassName="size-5"
+      />
       <div className="min-w-0 px-0.5 pb-1">
-        <p className="break-words text-xs font-semibold">{video.title}</p>
-        <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
-          <span>{formatBytes(video.size)}</span>
-          <span>·</span>
-          <span>{formatDate(video.date)}</span>
-        </p>
-      </div>
-    </button>
-  );
-}
-
-function VideoRow({ video, onOpen }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-2 text-left transition-colors hover:border-foreground/40"
-    >
-      <VideoThumb video={video} className="h-14 w-24 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold">{video.title}</p>
+        <p className="break-words text-xs font-semibold">{anime.title}</p>
         <p className="mt-0.5 text-[10px] text-muted-foreground">
-          {formatBytes(video.size)} · {formatDate(video.date)}
-          {video.mimeType ? ` · ${video.mimeType}` : ""}
+          {anime.seasons.length} season · {anime.episodeCount} episode
         </p>
       </div>
-      {video.duration > 0 && (
-        <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-          {formatDuration(video.duration)}
-        </span>
-      )}
     </button>
   );
 }
 
-function FolderCard({ node, onOpen }) {
-  const segment = node.path[node.path.length - 1];
-  const Icon = TYPE_ICONS[segment] || FolderOpen;
+function SeasonRow({ season, onOpen }) {
+  const size = season.files.reduce(
+    (sum, file) => sum + (file.fileSize || 0),
+    0,
+  );
   return (
     <button
       type="button"
@@ -395,12 +383,12 @@ function FolderCard({ node, onOpen }) {
       className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-foreground/40"
     >
       <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
-        <Icon className="size-4" />
+        <Layers className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold">{folderLabel(segment)}</p>
+        <p className="truncate text-xs font-semibold">Season {season.season}</p>
         <p className="text-[10px] text-muted-foreground">
-          {countItems(node)} item
+          {season.files.length} episode · {formatBytes(size)}
         </p>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -408,12 +396,205 @@ function FolderCard({ node, onOpen }) {
   );
 }
 
-function PhotoPreview({ item, onClose }) {
-  const thumb = useTgThumb(item.messageId, true, true);
+function EpisodeRow({ file, onOpen, onEdit }) {
+  const canOpen = Boolean(file.telegramMessageId);
+  return (
+    <div className="flex w-full items-center gap-1 rounded-xl border border-border bg-card p-2">
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={!canOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-60"
+      >
+        <FileThumb file={file} className="h-14 w-24 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold">{episodeLabel(file)}</p>
+          <p className="truncate text-[10px] text-muted-foreground">
+            {file.fileNameAsli}
+          </p>
+          <p className="mt-0.5 text-[10px] text-muted-foreground">
+            {formatBytes(file.fileSize)} · {formatDate(uploadedAtSeconds(file))}
+          </p>
+        </div>
+        {canOpen &&
+          (file.fileType === "image" ? (
+            <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <Play className="size-4 shrink-0 text-muted-foreground" />
+          ))}
+      </button>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label="Edit metadata"
+        className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <Pencil className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+/* ==================== Edit metadata ==================== */
+
+function EditFileDialog({ file, onClose }) {
+  const [title, setTitle] = useState(file.animeTitle || "");
+  const [season, setSeason] = useState(String(file.season ?? 1));
+  const [episode, setEpisode] = useState(
+    file.episode == null ? "" : String(file.episode),
+  );
+  const update = useUpdateAnimeFile();
+  const remove = useDeleteAnimeFile();
+  const busy = update.isPending || remove.isPending;
+  const error = update.error || remove.error;
+
+  const submit = (event) => {
+    event.preventDefault();
+    const payload = { id: file.id };
+
+    const trimmed = title.trim();
+    if (trimmed && trimmed !== file.animeTitle) payload.animeTitle = trimmed;
+
+    const seasonNumber = Number.parseInt(season, 10);
+    if (Number.isInteger(seasonNumber) && seasonNumber !== file.season) {
+      payload.season = seasonNumber;
+    }
+
+    const episodeNumber = Number.parseInt(episode, 10);
+    if (
+      episode.trim() !== "" &&
+      Number.isInteger(episodeNumber) &&
+      episodeNumber !== file.episode
+    ) {
+      payload.episode = episodeNumber;
+    }
+
+    if (Object.keys(payload).length === 1) {
+      onClose();
+      return;
+    }
+    update.mutate(payload, { onSuccess: onClose });
+  };
+
+  const handleDelete = () => {
+    const ok = window.confirm(
+      "Hapus metadata ini dari library? File di Telegram tidak ikut terhapus.",
+    );
+    if (!ok) return;
+    remove.mutate(file.id, { onSuccess: onClose });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
+      <form
+        onSubmit={submit}
+        className="w-full max-w-sm space-y-3 rounded-2xl border border-border bg-card p-4"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">Edit metadata</h2>
+            <p className="truncate text-[10px] text-muted-foreground">
+              {file.fileNameAsli}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="rounded-full p-1 hover:bg-muted"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            Judul anime
+          </span>
+          <FastInput
+            value={title}
+            onValueChange={setTitle}
+            debounceMs={0}
+            className="h-9 text-xs"
+            placeholder="Naruto / Unsorted"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block space-y-1">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Season
+            </span>
+            <FastInput
+              value={season}
+              onValueChange={setSeason}
+              debounceMs={0}
+              inputMode="numeric"
+              className="h-9 text-xs"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Episode
+            </span>
+            <FastInput
+              value={episode}
+              onValueChange={setEpisode}
+              debounceMs={0}
+              inputMode="numeric"
+              className="h-9 text-xs"
+              placeholder="kosong = tidak diubah"
+            />
+          </label>
+        </div>
+
+        {error && (
+          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+            {String(error)}
+          </p>
+        )}
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleDelete}
+            disabled={busy}
+            className="gap-1.5 text-destructive"
+          >
+            <Trash2 className="size-3.5" />
+            Hapus
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Batal
+            </Button>
+            <Button type="submit" size="sm" disabled={busy} className="gap-1.5">
+              {update.isPending && <Loader2 className="size-3.5 animate-spin" />}
+              Simpan
+            </Button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/* ==================== Pratinjau & riwayat ==================== */
+
+function PhotoPreview({ file, onClose }) {
+  const thumb = useTgThumb(file.telegramMessageId, true, true);
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-black/95">
       <div className="flex items-center justify-between gap-2 p-3 text-white">
-        <p className="min-w-0 truncate text-xs">{item.title}</p>
+        <p className="min-w-0 truncate text-xs">{file.fileNameAsli}</p>
         <button
           type="button"
           onClick={onClose}
@@ -517,94 +698,101 @@ function HistoryRow({ entry, onOpen }) {
   );
 }
 
+/* ==================== Library ==================== */
+
 function LibraryView({ status }) {
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState("grid");
-  const [playerIndex, setPlayerIndex] = useState(null);
-  const [photoIndex, setPhotoIndex] = useState(null);
-  const [folderPath, setFolderPath] = useState([]);
-  const [historyList, setHistoryList] = useState(() => getHistory());
-  const [historyPlayerIndex, setHistoryPlayerIndex] = useState(null);
-  const mediaQuery = useTgMedia(true);
+  const filesQuery = useAnimeFiles();
+  const importFiles = useImportFromTelegram();
   const logout = useTgLogout();
   const queryClient = useQueryClient();
 
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState("library");
+  const [path, setPath] = useState({ animeTitle: null, season: null });
+  const [player, setPlayer] = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [editingFile, setEditingFile] = useState(null);
+  const [importResult, setImportResult] = useState(null);
+  const [historyList, setHistoryList] = useState(() => getHistory());
+  const [historyPlayerIndex, setHistoryPlayerIndex] = useState(null);
+
   const refreshHistory = () => setHistoryList(getHistory());
 
-  const items = useMemo(
-    () => (mediaQuery.data?.pages ?? []).flatMap((page) => page.items),
-    [mediaQuery.data],
-  );
-
-  const root = useMemo(() => buildFolderTree(items), [items]);
-  const node = useMemo(() => getNode(root, folderPath), [root, folderPath]);
-  const isHistoryView = folderPath[0] === "@history";
-
+  const files = useMemo(() => filesQuery.data ?? [], [filesQuery.data]);
+  const grouped = useMemo(() => groupAnimeFiles(files), [files]);
   const search = query.trim().toLowerCase();
-  const displayItems = useMemo(() => {
-    const list = search ? collectItems(node) : (node?.items ?? []);
-    if (!search) return list;
-    return list.filter(
-      (item) =>
-        item.title.toLowerCase().includes(search) ||
-        (item.fileName || "").toLowerCase().includes(search),
-    );
-  }, [node, search]);
 
-  const subfolders = useMemo(
-    () => (!node || search ? [] : [...node.children.values()]),
-    [node, search],
-  );
-
-  // Hanya video/audio yang bisa dibuka di player.
-  const playableIndexes = useMemo(
+  const filteredAnime = useMemo(
     () =>
-      displayItems
-        .map((item, index) => ({ item, index }))
-        .filter(({ item }) => item.kind === "video" || item.kind === "audio")
-        .map(({ index }) => index),
-    [displayItems],
+      search
+        ? grouped.filter((anime) =>
+            anime.title.toLowerCase().includes(search),
+          )
+        : grouped,
+    [grouped, search],
   );
-  const prevPlayable =
-    playerIndex === null
-      ? null
-      : (playableIndexes.filter((index) => index < playerIndex).slice(-1)[0] ??
-        null);
-  const nextPlayable =
-    playerIndex === null
-      ? null
-      : (playableIndexes.find((index) => index > playerIndex) ?? null);
 
-  const openItem = (index) => {
-    const item = displayItems[index];
-    if (!item) return;
-    if (item.kind === "video" || item.kind === "audio") {
-      setPlayerIndex(index);
-    } else if (item.kind === "photo") {
-      setPhotoIndex(index);
-    }
-  };
+  const selectedAnime = path.animeTitle
+    ? (grouped.find((anime) => anime.title === path.animeTitle) ?? null)
+    : null;
+  const selectedSeason =
+    selectedAnime && path.season != null
+      ? (selectedAnime.seasons.find(
+          (season) => season.season === path.season,
+        ) ?? null)
+      : null;
 
-  const openFolder = (path) => {
-    setFolderPath(path);
+  const totalSize = files.reduce((sum, file) => sum + (file.fileSize || 0), 0);
+
+  const openAnime = (title) => {
     setQuery("");
-    setPlayerIndex(null);
-    setPhotoIndex(null);
-    setHistoryPlayerIndex(null);
-    refreshHistory();
+    setPath({ animeTitle: title, season: null });
   };
 
-  const totalSize = items.reduce((sum, item) => sum + (item.size || 0), 0);
+  const openFile = (file) => {
+    if (!file.telegramMessageId) return;
+    if (file.fileType === "image") {
+      setPhotoFile(file);
+      return;
+    }
+    const list = playableFiles(selectedSeason?.files ?? []);
+    const index = list.findIndex((item) => item.id === file.id);
+    setPlayer({ list, index: index < 0 ? 0 : index });
+  };
+
   const displayName =
     [status.firstName, status.lastName].filter(Boolean).join(" ") ||
     status.username ||
     "Telegram";
 
   const stats = [
-    { label: "Media Dimuat", value: String(items.length) },
+    { label: "Anime", value: String(grouped.length) },
+    { label: "Episode", value: String(files.length) },
     { label: "Total Ukuran", value: formatBytes(totalSize) },
-    { label: "Sumber", value: "Telegram" },
   ];
+
+  const runImport = () =>
+    importFiles.mutate(undefined, {
+      onSuccess: (result) => setImportResult(result),
+    });
+
+  const importButton = (className = "") => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={runImport}
+      disabled={importFiles.isPending}
+      className={`gap-1.5 text-[11px] ${className}`}
+    >
+      {importFiles.isPending ? (
+        <Loader2 className="size-3.5 animate-spin" />
+      ) : (
+        <UploadCloud className="size-3.5" />
+      )}
+      Impor dari Telegram
+    </Button>
+  );
 
   return (
     <>
@@ -638,7 +826,7 @@ function LibraryView({ status }) {
         </Button>
       </div>
 
-      {/* Statistik ala Google Drive */}
+      {/* Statistik */}
       <div className="grid grid-cols-3 gap-2">
         {stats.map((stat) => (
           <div
@@ -660,9 +848,12 @@ function LibraryView({ status }) {
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <FastInput
-            placeholder="Cari judul, nama file, atau tag..."
+            placeholder="Cari judul anime..."
             value={query}
-            onValueChange={setQuery}
+            onValueChange={(value) => {
+              setQuery(value);
+              setPath({ animeTitle: null, season: null });
+            }}
             debounceMs={0}
             className="h-9 pl-8 text-xs"
           />
@@ -670,103 +861,89 @@ function LibraryView({ status }) {
 
         <button
           type="button"
-          aria-label="Muat ulang daftar media"
+          aria-label="Muat ulang library"
           onClick={() =>
-            queryClient.invalidateQueries({ queryKey: tgKeys.media })
+            queryClient.invalidateQueries({ queryKey: animeKeys.all })
           }
           className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <RefreshCw
-            className={`size-3.5 ${mediaQuery.isFetching ? "animate-spin" : ""}`}
+            className={`size-3.5 ${filesQuery.isFetching ? "animate-spin" : ""}`}
           />
         </button>
-
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
-          {[
-            { id: "grid", label: "Tampilan grid", icon: LayoutGrid },
-            { id: "list", label: "Tampilan daftar", icon: List },
-          ].map((mode) => {
-            const Icon = mode.icon;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                aria-label={mode.label}
-                aria-pressed={view === mode.id}
-                onClick={() => setView(mode.id)}
-                className={`flex size-7 items-center justify-center rounded-lg ${
-                  view === mode.id
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <Icon className="size-3.5" />
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Breadcrumb folder */}
-      {folderPath.length > 0 && (
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
+          {[
+            { id: "library", label: "Library" },
+            { id: "history", label: "Riwayat" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={tab === item.id}
+              onClick={() => {
+                setTab(item.id);
+                if (item.id === "history") refreshHistory();
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                tab === item.id
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {importButton("ml-auto h-8")}
+      </div>
+
+      {importResult && !importFiles.isPending && (
+        <p className="text-[11px] text-muted-foreground">
+          Impor selesai: {importResult.imported} baru,{" "}
+          {importResult.existing} sudah ada
+          {importResult.failed ? `, ${importResult.failed} gagal` : ""}.
+        </p>
+      )}
+      {importFiles.error && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+          Gagal impor: {String(importFiles.error)}
+        </p>
+      )}
+
+      {/* Breadcrumb */}
+      {tab === "library" && !search && selectedAnime && (
         <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
           <button
             type="button"
-            onClick={() => openFolder([])}
+            onClick={() => setPath({ animeTitle: null, season: null })}
             className="rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
           >
             Library
           </button>
-          {folderPath.map((segment, index) => (
-            <Fragment key={folderPath.slice(0, index + 1).join("/")}>
+          <ChevronRight className="size-3 shrink-0" />
+          <button
+            type="button"
+            onClick={() =>
+              setPath({ animeTitle: selectedAnime.title, season: null })
+            }
+            className="max-w-40 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
+          >
+            {selectedAnime.title}
+          </button>
+          {selectedSeason && (
+            <>
               <ChevronRight className="size-3 shrink-0" />
-              <button
-                type="button"
-                onClick={() => openFolder(folderPath.slice(0, index + 1))}
-                className="max-w-40 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
-              >
-                {segment === "@history" ? "Riwayat" : folderLabel(segment)}
-              </button>
-            </Fragment>
-          ))}
-        </div>
-      )}
-
-      {/* Subfolder */}
-      {(subfolders.length > 0 || (!search && folderPath.length === 0)) && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {!search && folderPath.length === 0 && (
-            <button
-              type="button"
-              onClick={() => openFolder(["@history"])}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-foreground/40"
-            >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
-                <Clock className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold">
-                  Riwayat Tontonan
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  {historyList.length} video
-                </p>
-              </div>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </button>
+              <span className="px-1 py-0.5">Season {selectedSeason.season}</span>
+            </>
           )}
-          {subfolders.map((child) => (
-            <FolderCard
-              key={child.path.join("/")}
-              node={child}
-              onOpen={() => openFolder(child.path)}
-            />
-          ))}
         </div>
       )}
 
       {/* Konten */}
-      {isHistoryView ? (
+      {tab === "history" ? (
         historyList.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-14 text-center">
             <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-border bg-muted">
@@ -801,88 +978,106 @@ function LibraryView({ status }) {
             ))}
           </div>
         )
-      ) : mediaQuery.isLoading ? (
+      ) : filesQuery.isLoading ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-14 text-xs text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          Mengambil media dari Telegram...
+          Memuat library...
         </div>
-      ) : mediaQuery.isError ? (
+      ) : filesQuery.isError ? (
         <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-xs text-muted-foreground">
-          Gagal mengambil daftar media: {String(mediaQuery.error)}
+          Gagal memuat library: {String(filesQuery.error)}
         </div>
-      ) : displayItems.length === 0 && subfolders.length === 0 ? (
+      ) : files.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-14 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-border bg-muted">
-            <Film className="size-6" />
+            <FolderOpen className="size-6" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold">
-            {search
-              ? "Tidak ada media yang cocok"
-              : folderPath.length > 0
-                ? "Folder kosong"
-                : "Belum ada media"}
-          </h2>
+          <h2 className="mt-4 text-sm font-semibold">Library masih kosong</h2>
           <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-            {search
-              ? "Coba kata kunci lain."
-              : folderPath.length > 0
-                ? "Belum ada item di folder ini."
-                : "Kirim gambar/video ke Saved Messages di Telegram, lalu tekan muat ulang."}
+            Impor file yang sudah ada di Saved Messages. File lama yang namanya
+            tidak bisa dibaca akan masuk ke "Unsorted" untuk dirapikan manual.
           </p>
+          <div className="mt-4 flex justify-center">{importButton()}</div>
         </div>
-      ) : displayItems.length > 0 ? (
-        <div
-          className={
-            view === "grid"
-              ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-              : "space-y-2"
-          }
-        >
-          {displayItems.map((video, index) =>
-            view === "grid" ? (
-              <VideoCard
-                key={video.messageId}
-                video={video}
-                onOpen={() => openItem(index)}
+      ) : search ? (
+        filteredAnime.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-xs text-muted-foreground">
+            Tidak ada anime yang cocok dengan "{query.trim()}".
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {filteredAnime.map((anime) => (
+              <AnimeCard
+                key={anime.title}
+                anime={anime}
+                onOpen={() => openAnime(anime.title)}
               />
-            ) : (
-              <VideoRow
-                key={video.messageId}
-                video={video}
-                onOpen={() => openItem(index)}
-              />
-            ),
-          )}
+            ))}
+          </div>
+        )
+      ) : selectedSeason ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <span>
+              {selectedSeason.files.length} episode · Season{" "}
+              {selectedSeason.season}
+            </span>
+          </div>
+          {selectedSeason.files.map((file) => (
+            <EpisodeRow
+              key={file.id}
+              file={file}
+              onOpen={() => openFile(file)}
+              onEdit={() => setEditingFile(file)}
+            />
+          ))}
         </div>
-      ) : null}
-
-      {mediaQuery.hasNextPage && !search && !isHistoryView && (
-        <div className="flex justify-center">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => mediaQuery.fetchNextPage()}
-            disabled={mediaQuery.isFetchingNextPage}
-            className="gap-1.5 text-xs"
-          >
-            {mediaQuery.isFetchingNextPage ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : null}
-            Muat lebih banyak
-          </Button>
+      ) : selectedAnime ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {selectedAnime.seasons.map((season) => (
+            <SeasonRow
+              key={season.season}
+              season={season}
+              onOpen={() =>
+                setPath({
+                  animeTitle: selectedAnime.title,
+                  season: season.season,
+                })
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {grouped.map((anime) => (
+            <AnimeCard
+              key={anime.title}
+              anime={anime}
+              onOpen={() => openAnime(anime.title)}
+            />
+          ))}
         </div>
       )}
 
-      {playerIndex !== null && displayItems[playerIndex] && (
+      {player && player.list[player.index] && (
         <VideoPlayer
-          video={displayItems[playerIndex]}
-          hasPrev={prevPlayable !== null}
-          hasNext={nextPlayable !== null}
-          onPrev={() => prevPlayable !== null && setPlayerIndex(prevPlayable)}
-          onNext={() => nextPlayable !== null && setPlayerIndex(nextPlayable)}
+          video={fileToVideo(player.list[player.index])}
+          hasPrev={player.index > 0}
+          hasNext={player.index < player.list.length - 1}
+          onPrev={() =>
+            setPlayer((current) => ({
+              ...current,
+              index: Math.max(0, current.index - 1),
+            }))
+          }
+          onNext={() =>
+            setPlayer((current) => ({
+              ...current,
+              index: Math.min(current.list.length - 1, current.index + 1),
+            }))
+          }
           onClose={() => {
-            setPlayerIndex(null);
+            setPlayer(null);
             refreshHistory();
           }}
         />
@@ -893,7 +1088,9 @@ function LibraryView({ status }) {
           video={historyToVideo(historyList[historyPlayerIndex])}
           hasPrev={historyPlayerIndex > 0}
           hasNext={historyPlayerIndex < historyList.length - 1}
-          onPrev={() => setHistoryPlayerIndex((index) => Math.max(0, index - 1))}
+          onPrev={() =>
+            setHistoryPlayerIndex((index) => Math.max(0, index - 1))
+          }
           onNext={() =>
             setHistoryPlayerIndex((index) =>
               Math.min(historyList.length - 1, index + 1),
@@ -906,10 +1103,14 @@ function LibraryView({ status }) {
         />
       )}
 
-      {photoIndex !== null && displayItems[photoIndex] && (
-        <PhotoPreview
-          item={displayItems[photoIndex]}
-          onClose={() => setPhotoIndex(null)}
+      {photoFile && (
+        <PhotoPreview file={photoFile} onClose={() => setPhotoFile(null)} />
+      )}
+
+      {editingFile && (
+        <EditFileDialog
+          file={editingFile}
+          onClose={() => setEditingFile(null)}
         />
       )}
     </>
@@ -930,7 +1131,7 @@ export default function AnimePage() {
         </p>
         <h1 className="text-2xl font-bold tracking-tight">Anime</h1>
         <p className="text-xs text-muted-foreground">
-          Streaming video langsung dari penyimpanan Telegram pribadimu.
+          Kelola koleksi anime dari Saved Messages Telegram.
         </p>
       </div>
 

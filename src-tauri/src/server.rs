@@ -14,6 +14,7 @@ pub async fn start(listener: TcpListener, pool: SqlitePool) {
 
     let api = Router::new()
         .route("/health", get(health))
+        .nest("/anime", modules::anime::routes())
         .nest("/todos", modules::todos::routes())
         .nest("/schedules", modules::schedules::routes())
         .nest("/finance", modules::finance::routes())

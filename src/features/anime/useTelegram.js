@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -10,7 +9,6 @@ import { clearAllProgress } from "./progress";
 export const tgKeys = {
   all: ["telegram"],
   status: ["telegram", "status"],
-  media: ["telegram", "media"],
   thumb: (messageId) => ["telegram", "thumb", messageId],
 };
 
@@ -67,17 +65,6 @@ export function useTgLogout() {
       // tercampur bila login dengan akun lain.
       invoke("tg_clear_video_cache").catch(() => {});
     },
-  });
-}
-
-export function useTgMedia(enabled) {
-  return useInfiniteQuery({
-    queryKey: tgKeys.media,
-    queryFn: ({ pageParam }) =>
-      invoke("tg_list_media", { offsetId: pageParam || null, limit: 60 }),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
-    enabled,
   });
 }
 

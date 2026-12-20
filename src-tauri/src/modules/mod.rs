@@ -1,3 +1,4 @@
+pub mod anime;
 pub mod backup;
 pub mod editor;
 pub mod finance;
