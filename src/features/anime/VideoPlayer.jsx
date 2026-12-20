@@ -218,6 +218,17 @@ export default function VideoPlayer({
     setAndroidImmersive(enabled);
   }, []);
 
+  // Di Android, menonton video player langsung masuk mode immersive
+  // (status bar & navigation bar disembunyikan) dan dipulihkan saat ditutup.
+  useEffect(() => {
+    if (!IS_ANDROID) return undefined;
+    applyImmersive(true);
+    return () => {
+      setAndroidImmersive(false);
+      unlockScreenOrientation();
+    };
+  }, [applyImmersive]);
+
   const handleClose = useCallback(() => {
     closingRef.current = true;
     if (window.history.state?.tgVideoPlayer) {
