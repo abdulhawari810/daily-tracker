@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Bell,
@@ -17,9 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { RiFacebookFill, RiGithubFill } from "@remixicon/react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import { useTodoReminder } from "@/features/todos/useTodoReminder";
 import { useScheduleReminder } from "@/features/schedules/useScheduleReminder";
 import LocalShareOverlay from "@/features/tools/LocalShareOverlay";
@@ -46,20 +44,26 @@ const MORE_MENU_ITEMS = [
   { to: "/notifications", label: "Notifikasi", icon: Bell },
 ];
 
-// Tautan eksternal di sheet menu
-const EXTERNAL_LINKS = [
-  { label: "GitHub", icon: RiGithubFill, url: "https://github.com" },
-  { label: "Facebook", icon: RiFacebookFill, url: "https://facebook.com" },
+// Ikon cepat sosial di sheet menu
+const SOCIAL_QUICK_LINKS = [
+  { to: "/github", label: "GitHub", icon: RiGithubFill },
+  { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
 ];
 
-const DESKTOP_NAV_ITEMS = [
+// Navbar desktop: menu utama tetap terlihat, sisanya masuk dropdown "Lainnya".
+const DESKTOP_PRIMARY_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/todos", label: "Todo", icon: ListTodo },
-  { to: "/editor", label: "Editor", icon: BookOpen },
   { to: "/schedule", label: "Schedule", icon: CalendarDays },
   { to: "/finance", label: "Finance", icon: Wallet },
   { to: "/tools", label: "Tools", icon: Wrench },
   { to: "/anime", label: "Telegram", icon: Play },
+];
+
+const DESKTOP_OVERFLOW_ITEMS = [
+  { to: "/editor", label: "Editor", icon: BookOpen },
+  { to: "/github", label: "GitHub", icon: RiGithubFill },
+  { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -88,9 +92,10 @@ export default function AppShell() {
   useTodoReminder();
   useScheduleReminder();
   const { theme, cycleTheme } = useTheme();
-  const toast = useToast();
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
   const [menuOpen, setMenuOpen] = useState(false);
+  const [desktopMoreOpen, setDesktopMoreOpen] = useState(false);
+  const desktopMoreRef = useRef(null);
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -102,7 +107,27 @@ export default function AppShell() {
   // Tutup sheet menu saat pindah halaman
   useEffect(() => {
     setMenuOpen(false);
+    setDesktopMoreOpen(false);
   }, [pathname]);
+
+  // Tutup dropdown desktop saat klik di luar / Escape
+  useEffect(() => {
+    if (!desktopMoreOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (desktopMoreRef.current && !desktopMoreRef.current.contains(event.target)) {
+        setDesktopMoreOpen(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setDesktopMoreOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [desktopMoreOpen]);
 
   // Tutup sheet menu dengan tombol Escape
   useEffect(() => {
@@ -115,15 +140,9 @@ export default function AppShell() {
   }, [menuOpen]);
 
   const moreActive = MORE_MENU_ITEMS.some((item) => item.to === pathname);
-
-  const openExternal = async (item) => {
-    try {
-      await openUrl(item.url);
-      setMenuOpen(false);
-    } catch {
-      toast.error(`Gagal membuka tautan ${item.label}`);
-    }
-  };
+  const desktopOverflowActive = DESKTOP_OVERFLOW_ITEMS.some(
+    (item) => item.to === pathname,
+  );
 
   const ThemeIcon =
     theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
@@ -153,12 +172,12 @@ export default function AppShell() {
             </div>
           </NavLink>
 
-          {/* Desktop Navigation (termasuk Settings di PC / Laptop) */}
+          {/* Desktop Navigation: 6 menu utama + dropdown "Lainnya" */}
           <nav
             aria-label="Navigasi Utama"
             className="hidden md:flex items-center gap-1 rounded-xl border border-border bg-card p-1"
           >
-            {DESKTOP_NAV_ITEMS.map((item) => {
+            {DESKTOP_PRIMARY_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -178,6 +197,47 @@ export default function AppShell() {
                 </NavLink>
               );
             })}
+
+            <div ref={desktopMoreRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setDesktopMoreOpen((open) => !open)}
+                aria-expanded={desktopMoreOpen}
+                aria-label="Menu lainnya"
+                className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  desktopMoreOpen || desktopOverflowActive
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Grid2x2 className="size-3.5" />
+                <span>Lainnya</span>
+              </button>
+
+              {desktopMoreOpen && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-44 rounded-xl border border-border bg-popover p-1 shadow-lg">
+                  {DESKTOP_OVERFLOW_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
+                            isActive
+                              ? "bg-foreground text-background"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                          }`
+                        }
+                      >
+                        <Icon className="size-3.5" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </nav>
 
           {/* Right Actions: Notifications + Mobile Settings Icon + Theme Toggle */}
@@ -321,18 +381,23 @@ export default function AppShell() {
               Tautan
             </p>
             <div className="grid grid-cols-4 gap-2">
-              {EXTERNAL_LINKS.map((item) => {
+              {SOCIAL_QUICK_LINKS.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => openExternal(item)}
-                    className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card px-2 py-3 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-[11px] font-medium ${
+                        isActive
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`
+                    }
                   >
                     <Icon className="size-5" />
                     <span>{item.label}</span>
-                  </button>
+                  </NavLink>
                 );
               })}
             </div>

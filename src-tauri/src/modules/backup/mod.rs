@@ -76,6 +76,22 @@ pub struct ExportFinanceTransaction {
     pub deleted_at: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize, FromRow, Clone)]
+pub struct ExportAnimeFile {
+    pub id: String,
+    pub source: String,
+    pub telegram_message_id: Option<i64>,
+    pub telegram_file_id: Option<String>,
+    pub file_name_asli: String,
+    pub anime_title: String,
+    pub season: i64,
+    pub episode: Option<i64>,
+    pub file_type: String,
+    pub file_size: i64,
+    pub thumbnail_path: Option<String>,
+    pub uploaded_at: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct BackupData {
     #[serde(default)]
@@ -86,6 +102,8 @@ pub struct BackupData {
     pub finance_accounts: Vec<ExportFinanceAccount>,
     #[serde(default)]
     pub finance_transactions: Vec<ExportFinanceTransaction>,
+    #[serde(default)]
+    pub anime_files: Vec<ExportAnimeFile>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -125,6 +143,7 @@ pub struct ImportSummary {
     pub schedules: usize,
     pub finance_accounts: usize,
     pub finance_transactions: usize,
+    pub anime_files: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,6 +228,17 @@ async fn export_backup(State(pool): State<SqlitePool>) -> Result<Json<BackupPayl
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    let anime_files = sqlx::query_as::<_, ExportAnimeFile>(
+        "SELECT id, source, telegram_message_id, telegram_file_id, file_name_asli,
+                anime_title, season, episode, file_type, file_size, thumbnail_path,
+                uploaded_at
+         FROM anime_files
+         ORDER BY uploaded_at ASC",
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     Ok(Json(BackupPayload {
         app: "daily-tracker".to_string(),
         version: 1,
@@ -218,6 +248,7 @@ async fn export_backup(State(pool): State<SqlitePool>) -> Result<Json<BackupPayl
             schedules,
             finance_accounts,
             finance_transactions,
+            anime_files,
         },
     }))
 }
@@ -251,6 +282,10 @@ async fn import_backup(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if mode == "replace" {
+        sqlx::query("DELETE FROM anime_files")
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         sqlx::query("DELETE FROM finance_transactions")
             .execute(&mut *tx)
             .await
@@ -432,6 +467,44 @@ async fn import_backup(
         count_schedules += 1;
     }
 
+    let mut count_anime = 0usize;
+    for file in &data.anime_files {
+        sqlx::query(
+            "INSERT INTO anime_files (id, source, telegram_message_id, telegram_file_id,
+                    file_name_asli, anime_title, season, episode, file_type, file_size,
+                    thumbnail_path, uploaded_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO UPDATE SET
+                source = excluded.source,
+                telegram_message_id = excluded.telegram_message_id,
+                telegram_file_id = excluded.telegram_file_id,
+                file_name_asli = excluded.file_name_asli,
+                anime_title = excluded.anime_title,
+                season = excluded.season,
+                episode = excluded.episode,
+                file_type = excluded.file_type,
+                file_size = excluded.file_size,
+                thumbnail_path = excluded.thumbnail_path,
+                uploaded_at = excluded.uploaded_at",
+        )
+        .bind(&file.id)
+        .bind(&file.source)
+        .bind(file.telegram_message_id)
+        .bind(&file.telegram_file_id)
+        .bind(&file.file_name_asli)
+        .bind(&file.anime_title)
+        .bind(file.season)
+        .bind(file.episode)
+        .bind(&file.file_type)
+        .bind(file.file_size)
+        .bind(&file.thumbnail_path)
+        .bind(&file.uploaded_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        count_anime += 1;
+    }
+
     tx.commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -442,6 +515,7 @@ async fn import_backup(
         schedules: count_schedules,
         finance_accounts: count_accounts,
         finance_transactions: count_tx,
+        anime_files: count_anime,
     }))
 }
 

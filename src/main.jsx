@@ -19,6 +19,8 @@ import SettingsPage from "./features/settings/SettingsPage";
 import NotificationsPage from "./features/notifications/NotificationsPage";
 import EditorPage from "./features/editor/EditorPage";
 import AnimePage from "./features/anime/AnimePage";
+import GithubPage from "./features/social/GithubPage";
+import FacebookPage from "./features/social/FacebookPage";
 import FloatingStopwatchPage from "./features/tools/FloatingStopwatchPage";
 
 const router = createBrowserRouter([
@@ -61,6 +63,14 @@ const router = createBrowserRouter([
       {
         path: "anime",
         element: <AnimePage />,
+      },
+      {
+        path: "github",
+        element: <GithubPage />,
+      },
+      {
+        path: "facebook",
+        element: <FacebookPage />,
       },
       {
         path: "settings",

@@ -1,7 +1,7 @@
 {
   "name": "daily-tracker",
   "private": true,
-  "version": "1.0.6",
+  "version": "1.0.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,7 @@
     "tauri-apk": "node scripts/bump-version.mjs && tauri android build --apk",
     "tauri-build-deb": "node scripts/bump-version.mjs && tauri build --bundles deb",
     "tauri-install-deb": "sudo dpkg -i \"$(ls -t src-tauri/target/release/bundle/deb/*.deb | head -1)\"",
-    "apk:align": "zipalign -v -f 4 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk daily-tracker.apk",
+    "apk:align": "zipalign -v -f 4 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk daily-tracker.apk",
     "apk:sign": "apksigner sign --ks /home/kingmrx/android-keys/daily-tracker.keystore --out daily-tracker-signed.apk daily-tracker.apk",
     "apk:release": "npm run apk:align && npm run apk:sign",
     "apk:release-local": "node scripts/sign-apk.mjs",

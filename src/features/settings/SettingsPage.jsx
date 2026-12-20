@@ -24,7 +24,10 @@ import {
 
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";import {
+import { Button } from "@/components/ui/button";
+import SocialAccountsSection from "@/features/social/SocialAccountsSection";
+import { animeKeys, useAnimeFiles } from "@/features/anime/useAnimeFiles";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -67,19 +70,22 @@ function validateBackupShape(raw) {
   const finance_transactions = Array.isArray(data.finance_transactions)
     ? data.finance_transactions
     : [];
+  const anime_files = Array.isArray(data.anime_files) ? data.anime_files : [];
 
   const total =
     tasks.length +
     schedules.length +
     finance_accounts.length +
-    finance_transactions.length;
+    finance_transactions.length +
+    anime_files.length;
 
   if (
     total === 0 &&
     !Array.isArray(data.tasks) &&
     !Array.isArray(data.schedules) &&
     !Array.isArray(data.finance_accounts) &&
-    !Array.isArray(data.finance_transactions)
+    !Array.isArray(data.finance_transactions) &&
+    !Array.isArray(data.anime_files)
   ) {
     throw new Error(
       "File JSON tidak memiliki struktur data Daily Tracker yang dikenali.",
@@ -99,6 +105,7 @@ function validateBackupShape(raw) {
         schedules,
         finance_accounts,
         finance_transactions,
+        anime_files,
       },
     },
     counts: {
@@ -106,6 +113,7 @@ function validateBackupShape(raw) {
       schedules: schedules.length,
       finance_accounts: finance_accounts.length,
       finance_transactions: finance_transactions.length,
+      anime_files: anime_files.length,
     },
   };
 }
@@ -185,6 +193,134 @@ function VideoCacheCard() {
               <RefreshCw className="size-3.5" />
             )}
             Bersihkan
+          </Button>
+        </div>
+      </div>
+      {note && (
+        <p className="mt-3 text-[11px] text-muted-foreground">{note}</p>
+      )}
+    </section>
+  );
+}
+
+function AnimeDatabaseCard() {
+  const filesQuery = useAnimeFiles();
+  const queryClient = useQueryClient();
+  const [importing, setImporting] = useState(false);
+  const [note, setNote] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const files = filesQuery.data || [];
+  const totalSize = files.reduce((sum, file) => sum + (file.file_size || 0), 0);
+
+  const importFromTelegram = async () => {
+    setImporting(true);
+    setNote("");
+    try {
+      let offsetId = null;
+      let scanned = 0;
+      let processed = 0;
+      // Maks 20 halaman × 60 pesan, atau 200 file per klik.
+      for (let page = 0; page < 20 && processed < 200; page += 1) {
+        const res = await invoke("tg_list_media", { offsetId, limit: 60 });
+        for (const item of res.items) {
+          if (item.kind === "photo") continue;
+          if (processed >= 200) break;
+          await api.post("/anime", {
+            source: "saved",
+            telegramMessageId: item.messageId,
+            fileNameAsli: item.fileName || item.title,
+            fileType:
+              item.kind === "video"
+                ? "video"
+                : item.kind === "audio"
+                  ? "audio"
+                  : "document",
+            fileSize: item.size,
+            uploadedAt: new Date((item.date || 0) * 1000).toISOString(),
+          });
+          processed += 1;
+        }
+        scanned += res.items.length;
+        offsetId = res.nextOffset;
+        if (!offsetId) break;
+      }
+      setNote(
+        `${processed} file didaftarkan dari ${scanned} pesan Telegram (duplikat otomatis dilewati).`,
+      );
+      await queryClient.invalidateQueries({ queryKey: animeKeys.all });
+    } catch (err) {
+      const serverMsg =
+        typeof err?.response?.data === "string"
+          ? err.response.data
+          : err?.message;
+      setNote(String(serverMsg || err));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const clearAll = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setConfirmClear(false);
+    setNote("");
+    try {
+      await api.delete("/anime");
+      await queryClient.invalidateQueries({ queryKey: animeKeys.all });
+      setNote("Semua data manajemen anime dihapus dari database.");
+    } catch (err) {
+      setNote(String(err?.message || err));
+    }
+  };
+
+  return (
+    <section className="md:col-span-12 rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-9 items-center justify-center rounded-xl border border-border bg-muted">
+            <Layers className="size-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold">Database Anime</h2>
+            <p className="text-[11px] text-muted-foreground">
+              Manajemen file anime di SQLite lokal. Ikut tersimpan saat export
+              dan dipulihkan saat import backup.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg border border-border bg-muted/50 px-2.5 py-1 text-xs font-semibold tabular-nums">
+            {filesQuery.isLoading
+              ? "..."
+              : `${files.length} file · ${formatStorage(totalSize)}`}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={importFromTelegram}
+            disabled={importing}
+            className="h-8 gap-1.5 text-xs"
+          >
+            {importing ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            Impor dari Telegram
+          </Button>
+          <Button
+            type="button"
+            variant={confirmClear ? "destructive" : "outline"}
+            size="sm"
+            onClick={clearAll}
+            className="h-8 gap-1.5 text-xs"
+          >
+            <AlertTriangle className="size-3.5" />
+            {confirmClear ? "Yakin? Klik lagi" : "Hapus semua"}
           </Button>
         </div>
       </div>
@@ -288,7 +424,7 @@ export default function SettingsPage() {
       const counts = data?.data || {};
       setFeedback({
         type: "success",
-        text: `Backup "${filename}" berhasil dikirim ke ${selectedPeer.device_name} (${counts.tasks?.length || 0} Todo, ${counts.schedules?.length || 0} Schedule, ${counts.finance_accounts?.length || 0} Akun, ${counts.finance_transactions?.length || 0} Transaksi).`,
+        text: `Backup "${filename}" berhasil dikirim ke ${selectedPeer.device_name} (${counts.tasks?.length || 0} Todo, ${counts.schedules?.length || 0} Schedule, ${counts.finance_accounts?.length || 0} Akun, ${counts.finance_transactions?.length || 0} Transaksi, ${counts.anime_files?.length || 0} Anime).`,
       });
     } catch (err) {
       setFeedback({
@@ -347,7 +483,7 @@ export default function SettingsPage() {
       const counts = data?.data || {};
       setFeedback({
         type: "success",
-        text: `Berhasil export ${saved.filename} (${counts.tasks?.length || 0} Todo, ${counts.schedules?.length || 0} Schedule, ${counts.finance_accounts?.length || 0} Akun, ${counts.finance_transactions?.length || 0} Transaksi).`,
+        text: `Berhasil export ${saved.filename} (${counts.tasks?.length || 0} Todo, ${counts.schedules?.length || 0} Schedule, ${counts.finance_accounts?.length || 0} Akun, ${counts.finance_transactions?.length || 0} Transaksi, ${counts.anime_files?.length || 0} Anime).`,
         savedPath: saved.path,
       });
 
@@ -636,6 +772,7 @@ export default function SettingsPage() {
                 <li>Semua jadwal & agenda kegiatan (Schedule)</li>
                 <li>Semua akun bank, e-wallet & tunai (Finance Accounts)</li>
                 <li>Semua riwayat pemasukan, pengeluaran & transfer</li>
+                <li>Semua daftar file anime & pengelolaannya (Anime Files)</li>
               </ul>
               <p className="pt-1 text-[11px]">
                 Target folder:{" "}
@@ -826,7 +963,7 @@ export default function SettingsPage() {
                     {new Date(parsedFile.exportedAt).toLocaleString("id-ID")}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 text-center">
+                <div className="grid grid-cols-5 gap-1.5 text-center">
                   <div className="rounded-lg border border-border bg-background py-1.5">
                     <div className="tabular-nums text-sm font-bold">
                       {parsedFile.counts.tasks}
@@ -854,6 +991,12 @@ export default function SettingsPage() {
                     <div className="text-[10px] text-muted-foreground">
                       Transaksi
                     </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background py-1.5">
+                    <div className="tabular-nums text-sm font-bold">
+                      {parsedFile.counts.anime_files}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">Anime</div>
                   </div>
                 </div>
               </div>
@@ -900,6 +1043,12 @@ export default function SettingsPage() {
 
         {/* 4. CACHE VIDEO ANIME */}
         <VideoCacheCard />
+
+        {/* 4b. DATABASE ANIME */}
+        <AnimeDatabaseCard />
+
+        {/* 5. AKUN SOSIAL */}
+        <SocialAccountsSection />
       </div>
 
       {/* Konfirmasi Mode Replace */}

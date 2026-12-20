@@ -20,7 +20,12 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { formatBytes, formatDuration } from "./format";
-import { getProgress, markFinished, saveProgress, touchHistory } from "./progress";
+import {
+  getProgress,
+  markFinished,
+  saveProgress,
+  touchHistory,
+} from "./progress";
 import { useTgStreamUrl } from "./useTelegram";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -40,20 +45,6 @@ const isLandscapeNow = () =>
 function setAndroidImmersive(enabled) {
   if (!IS_ANDROID) return;
   try {
-    // const url = enabled
-    //   ? "daily-tracker://immersive"
-    //   : "daily-tracker://immersive-exit";
-
-    // let iframe = document.getElementById("immersive-bridge");
-    // if (!iframe) {
-    //   iframe = document.createElement("iframe");
-    //   iframe.id = "immersive-bridge";
-    //   iframe.style.display = "none";
-    //   document.body.appendChild(iframe);
-    // }
-
-    // iframe.src = url;
-    //
     if (window.AndroidImmersive?.setImmersive) {
       window.AndroidImmersive.setImmersive(enabled);
       return;
@@ -301,13 +292,19 @@ export default function VideoPlayer({
     showControls();
   };
 
-  // Rasio 0..1 posisi pointer terhadap lebar progress bar.
+  // Rasio 0..1 posisi pointer terhadap panjang progress bar.
+  // Saat mode landscape visual, player diputar 90°, sehingga sumbu panjang
+  // bar mengikuti layar vertikal (clientY), bukan clientX.
   const ratioFromPointer = (event) => {
     const bar = barRef.current;
     if (!bar) return null;
     const rect = bar.getBoundingClientRect();
-    if (rect.width <= 0) return null;
-    return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const length = rotated ? rect.height : rect.width;
+    if (length <= 0) return null;
+    const offset = rotated
+      ? event.clientY - rect.top
+      : event.clientX - rect.left;
+    return Math.min(1, Math.max(0, offset / length));
   };
 
   // Saat menyeret: tampilkan posisi pointer saja (tanpa seek ke Telegram di
@@ -431,7 +428,8 @@ export default function VideoPlayer({
 
   const onTimeUpdate = (event) => {
     const element = event.currentTarget;
-    setCurrent(element.currentTime);
+    // Jangan timpa posisi knob saat user sedang menggeser seekbar.
+    if (!scrubbingRef.current) setCurrent(element.currentTime);
     if (element.buffered.length > 0) {
       setBuffered(element.buffered.end(element.buffered.length - 1));
     }

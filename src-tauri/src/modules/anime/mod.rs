@@ -91,7 +91,12 @@ pub struct ListQuery {
 
 pub fn routes() -> Router<SqlitePool> {
     Router::new()
-        .route("/", get(list_anime_files).post(create_anime_file))
+        .route(
+            "/",
+            get(list_anime_files)
+                .post(create_anime_file)
+                .delete(clear_anime_files),
+        )
         .route("/parse", post(parse_filename))
         .route("/:id", patch(update_anime_file).delete(delete_anime_file))
 }
@@ -297,8 +302,7 @@ async fn update_anime_file(
 async fn delete_anime_file(
     State(pool): State<SqlitePool>,
     Path(id): Path<String>,
-) -> ApiResult<StatusCode> {
-    // Hanya metadata lokal yang dihapus; file di Telegram tidak disentuh.
+) -> ApiResult<StatusCode> {    // Hanya metadata lokal yang dihapus; file di Telegram tidak disentuh.
     let res = sqlx::query("DELETE FROM anime_files WHERE id = ?")
         .bind(&id)
         .execute(&pool)
@@ -308,5 +312,14 @@ async fn delete_anime_file(
     if res.rows_affected() == 0 {
         return Err((StatusCode::NOT_FOUND, "File anime tidak ditemukan.".into()));
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn clear_anime_files(State(pool): State<SqlitePool>) -> ApiResult<StatusCode> {
+    // Hanya metadata lokal yang dihapus; file di Telegram tidak disentuh.
+    sqlx::query("DELETE FROM anime_files")
+        .execute(&pool)
+        .await
+        .map_err(internal)?;
     Ok(StatusCode::NO_CONTENT)
 }
