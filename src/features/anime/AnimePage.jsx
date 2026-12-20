@@ -1343,7 +1343,7 @@ export default function AnimePage() {
         <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
           Media Library
         </p>
-        <h1 className="text-2xl font-bold tracking-tight">Anime</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Telegram</h1>
         <p className="text-xs text-muted-foreground">
           Kelola koleksi anime dari Saved Messages Telegram.
         </p>

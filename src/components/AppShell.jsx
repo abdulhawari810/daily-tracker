@@ -4,6 +4,7 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  Grid2x2,
   LayoutGrid,
   ListTodo,
   Monitor,
@@ -15,7 +16,10 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { RiFacebookFill, RiGithubFill } from "@remixicon/react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { useTodoReminder } from "@/features/todos/useTodoReminder";
 import { useScheduleReminder } from "@/features/schedules/useScheduleReminder";
 import LocalShareOverlay from "@/features/tools/LocalShareOverlay";
@@ -37,9 +41,15 @@ const BOTTOM_RIGHT_ITEMS = [
 const MORE_MENU_ITEMS = [
   { to: "/editor", label: "Editor", icon: BookOpen },
   { to: "/tools", label: "Tools", icon: Wrench },
-  { to: "/anime", label: "Anime", icon: Play },
+  { to: "/anime", label: "Telegram", icon: Play },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/notifications", label: "Notifikasi", icon: Bell },
+];
+
+// Tautan eksternal di sheet menu
+const EXTERNAL_LINKS = [
+  { label: "GitHub", icon: RiGithubFill, url: "https://github.com" },
+  { label: "Facebook", icon: RiFacebookFill, url: "https://facebook.com" },
 ];
 
 const DESKTOP_NAV_ITEMS = [
@@ -49,7 +59,7 @@ const DESKTOP_NAV_ITEMS = [
   { to: "/schedule", label: "Schedule", icon: CalendarDays },
   { to: "/finance", label: "Finance", icon: Wallet },
   { to: "/tools", label: "Tools", icon: Wrench },
-  { to: "/anime", label: "Anime", icon: Play },
+  { to: "/anime", label: "Telegram", icon: Play },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -78,6 +88,7 @@ export default function AppShell() {
   useTodoReminder();
   useScheduleReminder();
   const { theme, cycleTheme } = useTheme();
+  const toast = useToast();
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -104,6 +115,15 @@ export default function AppShell() {
   }, [menuOpen]);
 
   const moreActive = MORE_MENU_ITEMS.some((item) => item.to === pathname);
+
+  const openExternal = async (item) => {
+    try {
+      await openUrl(item.url);
+      setMenuOpen(false);
+    } catch {
+      toast.error(`Gagal membuka tautan ${item.label}`);
+    }
+  };
 
   const ThemeIcon =
     theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
@@ -239,7 +259,7 @@ export default function AppShell() {
                 : "border border-border bg-card text-foreground hover:bg-muted"
             }`}
           >
-            {menuOpen ? <X className="size-5" /> : <LayoutGrid className="size-5" />}
+            {menuOpen ? <X className="size-5" /> : <Grid2x2 className="size-5" />}
           </button>
 
           {BOTTOM_RIGHT_ITEMS.map((item) => (
@@ -293,6 +313,26 @@ export default function AppShell() {
                     <Icon className="size-5" />
                     <span>{item.label}</span>
                   </NavLink>
+                );
+              })}
+            </div>
+
+            <p className="mb-2 mt-4 text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
+              Tautan
+            </p>
+            <div className="grid grid-cols-4 gap-2">
+              {EXTERNAL_LINKS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => openExternal(item)}
+                    className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card px-2 py-3 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Icon className="size-5" />
+                    <span>{item.label}</span>
+                  </button>
                 );
               })}
             </div>
