@@ -16,7 +16,7 @@ export const animeKeys = {
 export function useAnimeFiles() {
   return useQuery({
     queryKey: animeKeys.list,
-    queryFn: async () => (await api.get("/anime/")).data,
+    queryFn: async () => (await api.get("/anime")).data,
   });
 }
 
@@ -82,7 +82,7 @@ export function useImportFromTelegram() {
         for (const item of page.items) {
           if (!isLibraryKind(item)) continue;
           try {
-            const res = await api.post("/anime/", {
+            const res = await api.post("/anime", {
               telegramMessageId: item.messageId,
               fileNameAsli: item.fileName || item.title || `#${item.messageId}`,
               fileSize: item.size,
