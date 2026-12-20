@@ -2,7 +2,7 @@
 
 Aplikasi jejak harian pribadi — todo, jadwal, keuangan, catatan, tools, dan media library Anime dari Telegram. Dibangun dengan **Tauri 2 + React 19**, berjalan di **Linux desktop** dan **Android**.
 
-## Fitur v1.0.0
+## Fitur utama
 
 ### Produktivitas
 | Fitur | Keterangan |
@@ -19,11 +19,14 @@ Aplikasi jejak harian pribadi — todo, jadwal, keuangan, catatan, tools, dan me
 - **Jam digital**, **Stopwatch** (floating window di desktop, Picture-in-Picture di Android), **Kalkulator**, **Password generator**
 - **Cuaca** – prakiraan kota dengan pencarian (Open-Meteo)
 
-### Anime — Media Library Telegram
+### Anime — File Manager Telegram
 - Login akun Telegram pribadi via MTProto (grammers): API ID/Hash → nomor HP → OTP → 2FA
 - Sesi tersimpan permanen, tidak perlu login ulang setiap membuka aplikasi
-- Library dari **Saved Messages**: statistik video & ukuran, pencarian, grid/list, thumbnail, pagination
-- **Streaming** lewat server HTTP lokal dengan Range Request + cache chunk di disk
+- **File manager** dengan metadata di SQLite lokal: parser nama file (judul/season/episode), hierarki Anime → Season → Episode, pencarian judul, edit metadata manual; file tak dikenali masuk "Unsorted"
+- Dua sumber: **Saved Messages** dan channel **Gudang Pribadi** (dibuat otomatis)
+- **Upload semua tipe file** ke Gudang Pribadi: multi-upload, progress per file, maksimal 2 GB per file
+- Impor file lama dari Telegram ke library lokal (tanpa mengubah isi Saved Messages)
+- **Streaming** lewat server HTTP lokal dengan Range Request + cache chunk di disk, per sumber file
 - **Player kustom**: play/pause, prev/next, ±10 detik, volume, kecepatan 0.5x–2x, PiP, fullscreen, mode landscape, kunci layar, wake lock, progress buffered, autoplay berikutnya, keyboard shortcut
 
 ### Umum
@@ -53,7 +56,8 @@ npm install
 npm run tauri dev        # jalankan desktop
 npm run tauri-apk        # build APK Android
 npm run tauri-build-deb  # build .deb Linux
-npm run apk:release      # align + sign APK
+npm run apk:release      # align + sign APK (path keystore tetap)
+npm run apk:release-local # align + sign pakai keystore $HOME/android-keys
 ```
 
 Lihat `package.json` untuk seluruh script build.

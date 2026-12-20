@@ -68,10 +68,10 @@ export function useTgLogout() {
   });
 }
 
-export function useTgThumb(messageId, enabled, large = false) {
+export function useTgThumb(messageId, enabled, large = false, source = "saved") {
   return useQuery({
-    queryKey: [...tgKeys.thumb(messageId), large ? "large" : "small"],
-    queryFn: () => invoke("tg_thumbnail", { messageId, large }),
+    queryKey: [...tgKeys.thumb(messageId), source, large ? "large" : "small"],
+    queryFn: () => invoke("tg_thumbnail", { messageId, large, source }),
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: false,
@@ -79,10 +79,10 @@ export function useTgThumb(messageId, enabled, large = false) {
   });
 }
 
-export function useTgStreamUrl(messageId) {
+export function useTgStreamUrl(messageId, source = "saved") {
   return useQuery({
-    queryKey: ["telegram", "stream", messageId],
-    queryFn: () => invoke("tg_stream_url", { messageId }),
+    queryKey: ["telegram", "stream", source, messageId],
+    queryFn: () => invoke("tg_stream_url", { messageId, source }),
     staleTime: Infinity,
     enabled: Boolean(messageId),
   });

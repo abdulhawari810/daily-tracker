@@ -18,7 +18,7 @@ use axum::{
     routing::get,
 };
 use futures_util::stream;
-use grammers_client::{Client, media::Media, tl};
+use grammers_client::{Client, media::Media, session::types::PeerRef};
 use tokio::sync::Mutex;
 
 use super::{CachedMedia, TgInner};
@@ -90,7 +90,7 @@ fn enforce_cache_limit(cache_dir: &Path, max_bytes: u64) {
 
 pub fn router(ctx: StreamContext) -> Router {
     Router::new()
-        .route("/stream/:message_id", get(stream_video))
+        .route("/stream/:source/:message_id", get(stream_video))
         .with_state(ctx)
 }
 
@@ -98,7 +98,7 @@ struct ChunkCursor {
     ctx: StreamContext,
     client: Client,
     media: Media,
-    message_id: i32,
+    cache_key: String,
     first_chunk: u64,
     last_chunk: u64,
     next_chunk: u64,
@@ -149,10 +149,10 @@ async fn ensure_chunk(
     ctx: &StreamContext,
     client: &Client,
     media: &Media,
-    message_id: i32,
+    cache_key: &str,
     index: u64,
 ) -> Result<Vec<u8>, String> {
-    let dir = ctx.cache_dir.join(message_id.to_string());
+    let dir = ctx.cache_dir.join(cache_key);
     let path = dir.join(format!("chunk-{index:05}.bin"));
     if let Ok(bytes) = tokio::fs::read(&path).await {
         return Ok(bytes);
@@ -198,9 +198,10 @@ async fn ensure_chunk(
 async fn fetch_media(
     client: &Client,
     message_id: i32,
+    peer: PeerRef,
 ) -> Result<CachedMedia, (StatusCode, String)> {
     let mut messages = client
-        .get_messages_by_id(tl::types::InputPeerSelf {}, &[message_id])
+        .get_messages_by_id(peer, &[message_id])
         .await
         .map_err(|e| {
             (
@@ -218,7 +219,7 @@ async fn fetch_media(
                 "[telegram-stream] id {message_id}: getMessages kosong, mencoba scan..."
             );
             let mut iter = client
-                .iter_messages(tl::types::InputPeerSelf {})
+                .iter_messages(peer)
                 .offset_id(message_id.saturating_add(1))
                 .limit(20);
             let mut found = None;
@@ -269,7 +270,7 @@ async fn fetch_media(
 
 async fn stream_video(
     State(ctx): State<StreamContext>,
-    AxumPath(message_id): AxumPath<i32>,
+    AxumPath((source, message_id)): AxumPath<(String, i32)>,
     headers: HeaderMap,
 ) -> Result<Response, (StatusCode, String)> {
     let client = {
@@ -282,18 +283,32 @@ async fn stream_video(
         })?
     };
 
+    let source = super::normalize_source(Some(&source));
+    let cache_key = super::cache_name(&source, message_id);
+    let peer = {
+        let mut inner = ctx.inner.lock().await;
+        super::source_peer(&client, &mut inner, &source)
+            .await
+            .map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?
+    };
+
     // Utamakan media dari hasil listing; fallback ke Telegram bila belum ada.
     let (media, size, mime) = {
         let cached = {
             let inner = ctx.inner.lock().await;
-            inner.media_cache.get(&message_id).cloned()
+            inner
+                .media_cache
+                .get(&super::media_key(&source, message_id))
+                .cloned()
         };
         match cached {
             Some(entry) => (entry.media, entry.size, entry.mime),
             None => {
-                let entry = fetch_media(&client, message_id).await?;
+                let entry = fetch_media(&client, message_id, peer).await?;
                 let mut inner = ctx.inner.lock().await;
-                inner.media_cache.insert(message_id, entry.clone());
+                inner
+                    .media_cache
+                    .insert(super::media_key(&source, message_id), entry.clone());
                 (entry.media, entry.size, entry.mime)
             }
         }
@@ -319,7 +334,7 @@ async fn stream_video(
         ctx: ctx.clone(),
         client,
         media,
-        message_id,
+        cache_key,
         first_chunk,
         last_chunk,
         next_chunk: first_chunk,
@@ -334,7 +349,7 @@ async fn stream_video(
         let index = cur.next_chunk;
         cur.next_chunk += 1;
 
-        let bytes = ensure_chunk(&cur.ctx, &cur.client, &cur.media, cur.message_id, index)
+        let bytes = ensure_chunk(&cur.ctx, &cur.client, &cur.media, &cur.cache_key, index)
             .await
             .map_err(std::io::Error::other)?;
 

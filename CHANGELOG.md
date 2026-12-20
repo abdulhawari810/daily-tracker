@@ -5,6 +5,22 @@ Semua perubahan penting pada project ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/),
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.0.6] - 2026-12-20
+
+### Added
+
+**Anime (File Manager Telegram)**
+- Metadata file tersimpan di SQLite lokal (judul, season, episode, tipe, ukuran); Telegram hanya menjadi penyimpanan.
+- Parser nama file otomatis (`Naruto S2 E05`, `One Piece - 1071`, `Season 2 Episode 12`, dst.); file yang gagal dikenali masuk kategori "Unsorted".
+- Tampilan hierarki Anime → Season → Episode dengan pencarian judul dan edit metadata manual.
+- Dua sumber terpisah: **Saved Messages** dan channel **Gudang Pribadi**.
+- Impor file lama dari Saved Messages maupun channel Gudang Pribadi ke library lokal.
+- Upload semua tipe file ke channel "Gudang Pribadi" (dibuat otomatis): multi-upload, progress per file, maksimal 2 GB per file.
+- Pemilihan file di Android mendukung URI `content://` lewat file descriptor.
+
+### Fixed
+- Progress bar player tidak akurat saat diseret: posisi pratinjau tidak lagi ditimpa update pemutaran, dan seek ke Telegram dilakukan sekali saat pointer dilepas.
+
 ## [1.0.0] - 2026-12-19
 
 Rilis pertama Daily Tracker untuk Linux desktop dan Android.

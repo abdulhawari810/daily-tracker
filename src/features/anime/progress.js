@@ -38,6 +38,7 @@ function metadataOf(item) {
     mimeType: item.mimeType,
     fileName: item.fileName,
     kind: item.kind,
+    source: item.source,
   };
 }
 

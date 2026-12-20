@@ -1,5 +1,9 @@
 //! File manager Anime: metadata file disimpan di SQLite lokal,
-//! Telegram (Saved Messages) hanya dipakai sebagai penyimpanan.
+//! Telegram hanya dipakai sebagai penyimpanan.
+//!
+//! Ada dua sumber file:
+//! - `saved`  : Saved Messages (dirapikan lewat database lokal)
+//! - `gudang` : channel "Gudang Pribadi" (hasil upload dari aplikasi)
 //!
 //! Modul ini tidak pernah mengubah atau menghapus file di Telegram;
 //! operasi hapus hanya menghapus baris metadata lokal.
@@ -19,12 +23,16 @@ use uuid::Uuid;
 
 use parser::{ParsedAnimeFile, infer_file_type, parse_anime_filename};
 
+pub const SOURCE_SAVED: &str = "saved";
+pub const SOURCE_GUDANG: &str = "gudang";
+
 type ApiResult<T> = Result<T, (StatusCode, String)>;
 
 #[derive(Debug, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct AnimeFile {
     pub id: String,
+    pub source: String,
     pub telegram_message_id: Option<i64>,
     pub telegram_file_id: Option<String>,
     pub file_name_asli: String,
@@ -40,6 +48,8 @@ pub struct AnimeFile {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateAnimeFileDto {
+    /// `saved` (default) atau `gudang`.
+    pub source: Option<String>,
     pub telegram_message_id: Option<i64>,
     pub telegram_file_id: Option<String>,
     pub file_name_asli: String,
@@ -73,6 +83,8 @@ pub struct ParseFilenameDto {
 pub struct ListQuery {
     /// Cari di judul anime atau nama file asli.
     pub search: Option<String>,
+    /// Filter sumber: `saved` / `gudang`.
+    pub source: Option<String>,
     pub title: Option<String>,
     pub season: Option<i64>,
 }
@@ -92,8 +104,17 @@ fn bad_request(message: &str) -> (StatusCode, String) {
     (StatusCode::BAD_REQUEST, message.to_string())
 }
 
+fn normalize_source(value: Option<&str>) -> String {
+    match value.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case(SOURCE_GUDANG) => SOURCE_GUDANG.to_string(),
+        _ => SOURCE_SAVED.to_string(),
+    }
+}
+
 fn valid_file_type(value: Option<String>) -> Option<String> {
-    value.filter(|kind| kind == "video" || kind == "image")
+    value.filter(|kind| {
+        matches!(kind.as_str(), "video" | "image" | "audio" | "document")
+    })
 }
 
 async fn list_anime_files(
@@ -106,6 +127,12 @@ async fn list_anime_files(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| format!("%{s}%"));
+    let source = query
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| normalize_source(Some(s)));
     let title = query
         .title
         .as_deref()
@@ -114,17 +141,22 @@ async fn list_anime_files(
         .map(str::to_string);
 
     let rows = sqlx::query_as::<_, AnimeFile>(
-        "SELECT id, telegram_message_id, telegram_file_id, file_name_asli, anime_title,
-                season, episode, file_type, file_size, thumbnail_path, uploaded_at
+        "SELECT id, source, telegram_message_id, telegram_file_id, file_name_asli,
+                anime_title, season, episode, file_type, file_size, thumbnail_path,
+                uploaded_at
          FROM anime_files
          WHERE (? IS NULL OR anime_title LIKE ? OR file_name_asli LIKE ?)
+           AND (? IS NULL OR source = ?)
            AND (? IS NULL OR anime_title = ?)
            AND (? IS NULL OR season = ?)
-         ORDER BY anime_title COLLATE NOCASE, season, COALESCE(episode, 0), uploaded_at",
+         ORDER BY source, anime_title COLLATE NOCASE, season, COALESCE(episode, 0),
+                  uploaded_at",
     )
     .bind(&search)
     .bind(&search)
     .bind(&search)
+    .bind(&source)
+    .bind(&source)
     .bind(&title)
     .bind(&title)
     .bind(query.season)
@@ -136,6 +168,11 @@ async fn list_anime_files(
     Ok(Json(rows))
 }
 
+const SELECT_EXISTING: &str = "SELECT id, source, telegram_message_id, telegram_file_id,
+        file_name_asli, anime_title, season, episode, file_type, file_size,
+        thumbnail_path, uploaded_at
+    FROM anime_files WHERE source = ? AND telegram_message_id = ?";
+
 async fn create_anime_file(
     State(pool): State<SqlitePool>,
     Json(payload): Json<CreateAnimeFileDto>,
@@ -144,14 +181,12 @@ async fn create_anime_file(
     if file_name.is_empty() {
         return Err(bad_request("file_name_asli wajib diisi."));
     }
+    let source = normalize_source(payload.source.as_deref());
 
-    let select_existing = "SELECT id, telegram_message_id, telegram_file_id, file_name_asli,
-                anime_title, season, episode, file_type, file_size, thumbnail_path, uploaded_at
-         FROM anime_files WHERE telegram_message_id = ?";
-
-    // Idempotensi migrasi: satu pesan Telegram hanya tercatat sekali.
+    // Idempotensi migrasi: satu pesan Telegram hanya tercatat sekali per sumber.
     if let Some(message_id) = payload.telegram_message_id {
-        let existing = sqlx::query_as::<_, AnimeFile>(select_existing)
+        let existing = sqlx::query_as::<_, AnimeFile>(SELECT_EXISTING)
+            .bind(&source)
             .bind(message_id)
             .fetch_optional(&pool)
             .await
@@ -179,6 +214,7 @@ async fn create_anime_file(
 
     let anime = AnimeFile {
         id: Uuid::now_v7().to_string(),
+        source,
         telegram_message_id: payload.telegram_message_id,
         telegram_file_id: payload.telegram_file_id,
         file_name_asli: file_name.clone(),
@@ -189,17 +225,17 @@ async fn create_anime_file(
             .unwrap_or_else(|| infer_file_type(&file_name).to_string()),
         file_size: payload.file_size.unwrap_or(0),
         thumbnail_path: payload.thumbnail_path,
-        uploaded_at: payload
-            .uploaded_at
-            .unwrap_or_else(|| Utc::now().to_rfc3339()),
+        uploaded_at: payload.uploaded_at.unwrap_or_else(|| Utc::now().to_rfc3339()),
     };
 
     sqlx::query(
-        "INSERT INTO anime_files (id, telegram_message_id, telegram_file_id, file_name_asli,
-                anime_title, season, episode, file_type, file_size, thumbnail_path, uploaded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO anime_files (id, source, telegram_message_id, telegram_file_id,
+                file_name_asli, anime_title, season, episode, file_type, file_size,
+                thumbnail_path, uploaded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&anime.id)
+    .bind(&anime.source)
     .bind(anime.telegram_message_id)
     .bind(&anime.telegram_file_id)
     .bind(&anime.file_name_asli)
@@ -262,7 +298,7 @@ async fn delete_anime_file(
     State(pool): State<SqlitePool>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    // Hanya metadata lokal yang dihapus; file di Saved Messages tidak disentuh.
+    // Hanya metadata lokal yang dihapus; file di Telegram tidak disentuh.
     let res = sqlx::query("DELETE FROM anime_files WHERE id = ?")
         .bind(&id)
         .execute(&pool)

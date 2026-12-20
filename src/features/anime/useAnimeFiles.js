@@ -67,7 +67,7 @@ const libraryType = (item) =>
 export function useImportFromTelegram() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ source = "saved" } = {}) => {
       let offsetId = null;
       let imported = 0;
       let existing = 0;
@@ -77,12 +77,14 @@ export function useImportFromTelegram() {
         const page = await invoke("tg_list_media", {
           offsetId,
           limit: 100,
+          source,
         });
 
         for (const item of page.items) {
           if (!isLibraryKind(item)) continue;
           try {
             const res = await api.post("/anime", {
+              source,
               telegramMessageId: item.messageId,
               fileNameAsli: item.fileName || item.title || `#${item.messageId}`,
               fileSize: item.size,

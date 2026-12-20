@@ -29,7 +29,7 @@ impl ParsedAnimeFile {
     }
 }
 
-/// Tebak jenis file dari ekstensi: `"video"` atau `"image"`.
+/// Tebak jenis file dari ekstensi: video, image, audio, atau document.
 pub fn infer_file_type(file_name: &str) -> &'static str {
     let ext = file_name
         .rsplit_once('.')
@@ -37,7 +37,10 @@ pub fn infer_file_type(file_name: &str) -> &'static str {
         .unwrap_or_default();
     match ext.as_str() {
         "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "avif" | "heic" | "tiff" => "image",
-        _ => "video",
+        "mp4" | "mkv" | "avi" | "mov" | "webm" | "m4v" | "ts" | "flv" | "wmv" | "mpg"
+        | "mpeg" | "ogv" => "video",
+        "mp3" | "m4a" | "flac" | "opus" | "ogg" | "wav" | "aac" => "audio",
+        _ => "document",
     }
 }
 
@@ -478,6 +481,7 @@ mod tests {
     fn infers_file_type_from_extension() {
         assert_eq!(infer_file_type("cover.jpg"), "image");
         assert_eq!(infer_file_type("Naruto S2 E05.MP4"), "video");
-        assert_eq!(infer_file_type("no-extension"), "video");
+        assert_eq!(infer_file_type("opening.flac"), "audio");
+        assert_eq!(infer_file_type("no-extension"), "document");
     }
 }

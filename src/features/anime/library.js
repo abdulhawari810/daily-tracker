@@ -3,6 +3,13 @@
 
 export const UNSORTED_TITLE = "Unsorted";
 
+export const SOURCE_ORDER = ["saved", "gudang"];
+
+export const SOURCE_LABELS = {
+  saved: "Saved Messages",
+  gudang: "Gudang Pribadi",
+};
+
 /** Kelompokkan baris anime_files (dari SQLite) menjadi pohon 3 level. */
 export function groupAnimeFiles(files) {
   const byTitle = new Map();
@@ -76,10 +83,12 @@ function compareAnime(a, b) {
   return a.title.localeCompare(b.title, "id", { sensitivity: "base" });
 }
 
-/** Daftar episode yang bisa diputar (video + punya pesan Telegram). */
+/** Daftar episode yang bisa diputar (video/audio + punya pesan Telegram). */
 export function playableFiles(files) {
   return (files || []).filter(
-    (file) => file.fileType === "video" && file.telegramMessageId,
+    (file) =>
+      (file.fileType === "video" || file.fileType === "audio") &&
+      file.telegramMessageId,
   );
 }
 
@@ -93,6 +102,7 @@ export function fileToVideo(file) {
     size: file.fileSize,
     mimeType: null,
     fileName: file.fileNameAsli,
+    source: file.source || "saved",
   };
 }
 

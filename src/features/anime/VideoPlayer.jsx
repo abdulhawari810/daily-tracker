@@ -117,7 +117,9 @@ export default function VideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [rotated, setRotated] = useState(false);
   const [immersive, setImmersive] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  // Posisi pratinjau saat progress bar diseret (null = tidak sedang seret).
+  const [scrubTime, setScrubTime] = useState(null);
+  const scrubbingRef = useRef(false);
 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -125,7 +127,7 @@ export default function VideoPlayer({
   modeRef.current = { rotated, immersive, isFullscreen };
   const closingRef = useRef(false);
 
-  const streamUrl = useTgStreamUrl(video.messageId);
+  const streamUrl = useTgStreamUrl(video.messageId, video.source || "saved");
 
   // Reset saat pindah video + catat ke riwayat tontonan.
   useEffect(() => {
@@ -299,15 +301,44 @@ export default function VideoPlayer({
     showControls();
   };
 
-  const seekFromPointer = (event) => {
+  // Rasio 0..1 posisi pointer terhadap lebar progress bar.
+  const ratioFromPointer = (event) => {
     const bar = barRef.current;
-    if (!bar || !duration) return;
+    if (!bar) return null;
     const rect = bar.getBoundingClientRect();
-    const ratio = Math.min(
-      1,
-      Math.max(0, (event.clientX - rect.left) / rect.width),
-    );
-    seek(ratio * duration);
+    if (rect.width <= 0) return null;
+    return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  };
+
+  // Saat menyeret: tampilkan posisi pointer saja (tanpa seek ke Telegram di
+  // setiap gerakan). Seek dilakukan sekali saat pointer dilepas.
+  const beginScrub = (event) => {
+    if (!duration) return;
+    event.preventDefault();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture tidak didukung: tetap bisa scrub via move.
+    }
+    scrubbingRef.current = true;
+    const ratio = ratioFromPointer(event);
+    if (ratio !== null) setScrubTime(ratio * duration);
+  };
+
+  const moveScrub = (event) => {
+    if (!scrubbingRef.current) return;
+    const ratio = ratioFromPointer(event);
+    if (ratio !== null) setScrubTime(ratio * duration);
+  };
+
+  const endScrub = (event) => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    const ratio = ratioFromPointer(event);
+    const target = ratio !== null ? ratio * duration : scrubTime;
+    setScrubTime(null);
+    if (target != null) seek(target);
+    showControls();
   };
 
   const toggleFullscreen = async () => {
@@ -456,7 +487,9 @@ export default function VideoPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toggle, hasNext, hasPrev, onNext, onPrev, onClose, duration]);
 
-  const playedPct = duration ? (current / duration) * 100 : 0;
+  // Saat menyeret, tampilkan posisi pratinjau agar tidak ditimpa timeupdate.
+  const shownCurrent = scrubTime ?? current;
+  const playedPct = duration ? (shownCurrent / duration) * 100 : 0;
   const bufferedPct = duration ? (buffered / duration) * 100 : 0;
   const pipSupported =
     typeof document !== "undefined" && document.pictureInPictureEnabled;
@@ -648,24 +681,26 @@ export default function VideoPlayer({
           <div className="bg-gradient-to-t from-black/85 via-black/50 to-transparent px-3 pb-2.5 pt-8 text-white">
             {/* Progress bar */}
             <div className="flex items-center gap-2 text-[10px] tabular-nums">
-              <span>{formatDuration(current)}</span>
+              <span>{formatDuration(shownCurrent)}</span>
               <div
                 ref={barRef}
                 role="slider"
                 aria-label="Posisi video"
                 aria-valuemin={0}
                 aria-valuemax={Math.round(duration)}
-                aria-valuenow={Math.round(current)}
+                aria-valuenow={Math.round(shownCurrent)}
                 tabIndex={0}
                 className="relative h-1.5 flex-1 cursor-pointer touch-none rounded-full bg-white/25"
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  setDragging(true);
-                  seekFromPointer(event);
+                onPointerDown={beginScrub}
+                onPointerMove={moveScrub}
+                onPointerUp={endScrub}
+                onPointerCancel={endScrub}
+                onLostPointerCapture={() => {
+                  if (scrubbingRef.current) {
+                    scrubbingRef.current = false;
+                    setScrubTime(null);
+                  }
                 }}
-                onPointerMove={(event) => dragging && seekFromPointer(event)}
-                onPointerUp={() => setDragging(false)}
-                onPointerCancel={() => setDragging(false)}
               >
                 <div
                   className="absolute inset-y-0 left-0 rounded-full bg-white/40"

@@ -1,6 +1,6 @@
 [package]
 name = "daily-tracker"
-version = "1.0.5"
+version = "1.0.6"
 description = "Ini adalah aplikasi jejak harian pekerjaan anda, agar mudah dilacak dan mudah mengelola pekerjaan anda tiap harinya."
 authors = ["Abdulhawari"]
 edition = "2024"
@@ -40,6 +40,8 @@ futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 libc = "0.2"
 tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
 # Telegram (pure Rust MTProto, tanpa TDLib)
 grammers-client = "0.12"
 # Tanpa sqlite-storage (libsql) agar build Android ringan; sesi disimpan sebagai JSON

@@ -177,6 +177,8 @@ async fn close_stopwatch_window(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let app_dir = app
                 .path()
@@ -297,7 +299,9 @@ pub fn run() {
             telegram::tg_thumbnail,
             telegram::tg_stream_url,
             telegram::tg_video_cache_size,
-            telegram::tg_clear_video_cache
+            telegram::tg_clear_video_cache,
+            telegram::tg_storage_channel,
+            telegram::tg_upload_files
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan tauri");

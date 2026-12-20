@@ -25,6 +25,7 @@
         }
       ]
     },
-    "notification:default"
+    "notification:default",
+    "dialog:default"
   ]
 }

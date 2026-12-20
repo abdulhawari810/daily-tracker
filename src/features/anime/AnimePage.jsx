@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
   ChevronRight,
   Clock,
   Film,
   FolderOpen,
+  HardDrive,
   Image as ImageIcon,
   KeyRound,
   Layers,
@@ -17,6 +19,7 @@ import {
   Search,
   Send,
   Trash2,
+  Upload,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -26,6 +29,8 @@ import { FastInput } from "@/components/ui/fast-input";
 import VideoPlayer from "./VideoPlayer";
 import { formatBytes, formatDate, formatDuration } from "./format";
 import {
+  SOURCE_LABELS,
+  SOURCE_ORDER,
   episodeLabel,
   fileToVideo,
   groupAnimeFiles,
@@ -39,6 +44,7 @@ import {
   useImportFromTelegram,
   useUpdateAnimeFile,
 } from "./useAnimeFiles";
+import { useTelegramUpload } from "./useTelegramUpload";
 import {
   useTgLoginCode,
   useTgLoginPassword,
@@ -327,7 +333,12 @@ function FileThumb({
     return () => observer.disconnect();
   }, [messageId]);
 
-  const thumb = useTgThumb(messageId, visible && Boolean(messageId));
+  const thumb = useTgThumb(
+    messageId,
+    visible && Boolean(messageId),
+    false,
+    file?.source || "saved",
+  );
   const Icon = file?.fileType === "image" ? ImageIcon : Film;
 
   return (
@@ -349,7 +360,7 @@ function FileThumb({
 
 /* ==================== Level 1-3 ==================== */
 
-function AnimeCard({ anime, onOpen }) {
+function AnimeCard({ anime, onOpen, badge }) {
   return (
     <button
       type="button"
@@ -364,9 +375,38 @@ function AnimeCard({ anime, onOpen }) {
       <div className="min-w-0 px-0.5 pb-1">
         <p className="break-words text-xs font-semibold">{anime.title}</p>
         <p className="mt-0.5 text-[10px] text-muted-foreground">
+          {badge ? `${badge} · ` : ""}
           {anime.seasons.length} season · {anime.episodeCount} episode
         </p>
       </div>
+    </button>
+  );
+}
+
+function SourceFolderCard({
+  source,
+  animeCount,
+  fileCount,
+  totalSize,
+  onOpen,
+}) {
+  const Icon = source === "gudang" ? HardDrive : Bookmark;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-foreground/40"
+    >
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
+        <Icon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-semibold">{SOURCE_LABELS[source]}</p>
+        <p className="text-[10px] text-muted-foreground">
+          {animeCount} anime · {fileCount} file · {formatBytes(totalSize)}
+        </p>
+      </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -590,7 +630,12 @@ function EditFileDialog({ file, onClose }) {
 /* ==================== Pratinjau & riwayat ==================== */
 
 function PhotoPreview({ file, onClose }) {
-  const thumb = useTgThumb(file.telegramMessageId, true, true);
+  const thumb = useTgThumb(
+    file.telegramMessageId,
+    true,
+    true,
+    file.source || "saved",
+  );
   return (
     <div className="fixed inset-0 z-[75] flex flex-col bg-black/95">
       <div className="flex items-center justify-between gap-2 p-3 text-white">
@@ -645,11 +690,12 @@ function historyToVideo(entry) {
     size: entry.size || 0,
     mimeType: entry.mimeType || null,
     fileName: entry.fileName || null,
+    source: entry.source || "saved",
   };
 }
 
 function HistoryRow({ entry, onOpen }) {
-  const thumb = useTgThumb(entry.messageId, true);
+  const thumb = useTgThumb(entry.messageId, true, false, entry.source || "saved");
   const percent = entry.duration
     ? Math.min(100, Math.round(((entry.time || 0) / entry.duration) * 100))
     : 0;
@@ -698,17 +744,101 @@ function HistoryRow({ entry, onOpen }) {
   );
 }
 
+/* ==================== Upload ke Gudang Pribadi ==================== */
+
+function UploadPanel({ upload }) {
+  if (upload.items.length === 0 && !upload.error) return null;
+
+  const done = upload.items.filter((item) => item.status === "done").length;
+  const failed = upload.items.filter((item) => item.status === "failed").length;
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold">
+          Unggah ke Gudang Pribadi
+          <span className="ml-1.5 font-normal text-muted-foreground">
+            {done + failed}/{upload.items.length} selesai · maks 2 GB/file
+          </span>
+        </p>
+        {!upload.busy && (
+          <button
+            type="button"
+            onClick={upload.clear}
+            className="text-[11px] text-muted-foreground underline hover:text-foreground"
+          >
+            Bersihkan
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        {upload.items.map((item, index) => {
+          const percent =
+            item.total > 0
+              ? Math.min(100, Math.round((item.uploaded / item.total) * 100))
+              : item.status === "done"
+                ? 100
+                : 0;
+          const label =
+            item.status === "failed"
+              ? "gagal"
+              : item.status === "done"
+                ? "selesai"
+                : item.status === "queued"
+                  ? "menunggu"
+                  : item.total > 0
+                    ? `${formatBytes(item.uploaded)} / ${formatBytes(item.total)}`
+                    : "mengunggah...";
+          return (
+            <div key={`${item.fileName}-${index}`} className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="truncate">{item.fileName}</span>
+                <span
+                  className={`shrink-0 ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {label}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full ${item.status === "failed" ? "bg-destructive" : "bg-foreground"}`}
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              {item.error && (
+                <p className="text-[10px] text-destructive">{item.error}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {upload.error && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+          {upload.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ==================== Library ==================== */
 
 function LibraryView({ status }) {
   const filesQuery = useAnimeFiles();
   const importFiles = useImportFromTelegram();
+  const upload = useTelegramUpload();
   const logout = useTgLogout();
   const queryClient = useQueryClient();
 
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("library");
-  const [path, setPath] = useState({ animeTitle: null, season: null });
+  const [path, setPath] = useState({
+    source: null,
+    animeTitle: null,
+    season: null,
+  });
   const [player, setPlayer] = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [editingFile, setEditingFile] = useState(null);
@@ -719,21 +849,42 @@ function LibraryView({ status }) {
   const refreshHistory = () => setHistoryList(getHistory());
 
   const files = useMemo(() => filesQuery.data ?? [], [filesQuery.data]);
-  const grouped = useMemo(() => groupAnimeFiles(files), [files]);
-  const search = query.trim().toLowerCase();
-
-  const filteredAnime = useMemo(
+  const bySource = useMemo(() => {
+    const map = { saved: [], gudang: [] };
+    for (const file of files) {
+      (map[file.source] ?? map.saved).push(file);
+    }
+    return map;
+  }, [files]);
+  const groupedBySource = useMemo(
+    () => ({
+      saved: groupAnimeFiles(bySource.saved),
+      gudang: groupAnimeFiles(bySource.gudang),
+    }),
+    [bySource],
+  );
+  const allAnime = useMemo(
     () =>
-      search
-        ? grouped.filter((anime) =>
-            anime.title.toLowerCase().includes(search),
-          )
-        : grouped,
-    [grouped, search],
+      SOURCE_ORDER.flatMap((source) =>
+        groupedBySource[source].map((anime) => ({ source, anime })),
+      ),
+    [groupedBySource],
   );
 
+  const search = query.trim().toLowerCase();
+  const searchResults = useMemo(
+    () =>
+      search
+        ? allAnime.filter(({ anime }) =>
+            anime.title.toLowerCase().includes(search),
+          )
+        : [],
+    [allAnime, search],
+  );
+
+  const sourceList = path.source ? (groupedBySource[path.source] ?? []) : [];
   const selectedAnime = path.animeTitle
-    ? (grouped.find((anime) => anime.title === path.animeTitle) ?? null)
+    ? (sourceList.find((anime) => anime.title === path.animeTitle) ?? null)
     : null;
   const selectedSeason =
     selectedAnime && path.season != null
@@ -744,9 +895,15 @@ function LibraryView({ status }) {
 
   const totalSize = files.reduce((sum, file) => sum + (file.fileSize || 0), 0);
 
-  const openAnime = (title) => {
+  const goRoot = () =>
+    setPath({ source: null, animeTitle: null, season: null });
+  const openSource = (source) => {
     setQuery("");
-    setPath({ animeTitle: title, season: null });
+    setPath({ source, animeTitle: null, season: null });
+  };
+  const openAnime = (source, title) => {
+    setQuery("");
+    setPath({ source, animeTitle: title, season: null });
   };
 
   const openFile = (file) => {
@@ -755,6 +912,7 @@ function LibraryView({ status }) {
       setPhotoFile(file);
       return;
     }
+    if (file.fileType !== "video" && file.fileType !== "audio") return;
     const list = playableFiles(selectedSeason?.files ?? []);
     const index = list.findIndex((item) => item.id === file.id);
     setPlayer({ list, index: index < 0 ? 0 : index });
@@ -766,22 +924,23 @@ function LibraryView({ status }) {
     "Telegram";
 
   const stats = [
-    { label: "Anime", value: String(grouped.length) },
-    { label: "Episode", value: String(files.length) },
+    { label: "Anime", value: String(allAnime.length) },
+    { label: "File", value: String(files.length) },
     { label: "Total Ukuran", value: formatBytes(totalSize) },
   ];
 
-  const runImport = () =>
-    importFiles.mutate(undefined, {
-      onSuccess: (result) => setImportResult(result),
-    });
+  const runImport = (source) =>
+    importFiles.mutate(
+      { source },
+      { onSuccess: (result) => setImportResult(result) },
+    );
 
-  const importButton = (className = "") => (
+  const importButton = (source, className = "") => (
     <Button
       type="button"
       variant="outline"
       size="sm"
-      onClick={runImport}
+      onClick={() => runImport(source)}
       disabled={importFiles.isPending}
       className={`gap-1.5 text-[11px] ${className}`}
     >
@@ -805,7 +964,7 @@ function LibraryView({ status }) {
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold">{displayName}</p>
             <p className="truncate text-[11px] text-muted-foreground">
-              {status.username ? `@${status.username} · ` : ""}Saved Messages
+              {status.username ? `@${status.username} · ` : ""}MTProto
             </p>
           </div>
         </div>
@@ -852,7 +1011,7 @@ function LibraryView({ status }) {
             value={query}
             onValueChange={(value) => {
               setQuery(value);
-              setPath({ animeTitle: null, season: null });
+              setPath({ source: null, animeTitle: null, season: null });
             }}
             debounceMs={0}
             className="h-9 pl-8 text-xs"
@@ -897,8 +1056,26 @@ function LibraryView({ status }) {
             </button>
           ))}
         </div>
-        {importButton("ml-auto h-8")}
+        <div className="ml-auto flex items-center gap-2">
+          {path.source && tab === "library" && importButton(path.source, "h-8")}
+          <Button
+            type="button"
+            size="sm"
+            onClick={upload.pickAndUpload}
+            disabled={upload.busy || importFiles.isPending}
+            className="h-8 gap-1.5 text-[11px]"
+          >
+            {upload.busy ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Upload className="size-3.5" />
+            )}
+            Unggah
+          </Button>
+        </div>
       </div>
+
+      <UploadPanel upload={upload} />
 
       {importResult && !importFiles.isPending && (
         <p className="text-[11px] text-muted-foreground">
@@ -914,11 +1091,11 @@ function LibraryView({ status }) {
       )}
 
       {/* Breadcrumb */}
-      {tab === "library" && !search && selectedAnime && (
+      {tab === "library" && !search && path.source && (
         <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
           <button
             type="button"
-            onClick={() => setPath({ animeTitle: null, season: null })}
+            onClick={goRoot}
             className="rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
           >
             Library
@@ -926,17 +1103,29 @@ function LibraryView({ status }) {
           <ChevronRight className="size-3 shrink-0" />
           <button
             type="button"
-            onClick={() =>
-              setPath({ animeTitle: selectedAnime.title, season: null })
-            }
-            className="max-w-40 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
+            onClick={() => openSource(path.source)}
+            className="rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
           >
-            {selectedAnime.title}
+            {SOURCE_LABELS[path.source]}
           </button>
+          {selectedAnime && (
+            <>
+              <ChevronRight className="size-3 shrink-0" />
+              <button
+                type="button"
+                onClick={() => openAnime(path.source, selectedAnime.title)}
+                className="max-w-40 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground"
+              >
+                {selectedAnime.title}
+              </button>
+            </>
+          )}
           {selectedSeason && (
             <>
               <ChevronRight className="size-3 shrink-0" />
-              <span className="px-1 py-0.5">Season {selectedSeason.season}</span>
+              <span className="px-1 py-0.5">
+                Season {selectedSeason.season}
+              </span>
             </>
           )}
         </div>
@@ -987,39 +1176,44 @@ function LibraryView({ status }) {
         <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-xs text-muted-foreground">
           Gagal memuat library: {String(filesQuery.error)}
         </div>
-      ) : files.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-14 text-center">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-border bg-muted">
-            <FolderOpen className="size-6" />
-          </div>
-          <h2 className="mt-4 text-sm font-semibold">Library masih kosong</h2>
-          <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
-            Impor file yang sudah ada di Saved Messages. File lama yang namanya
-            tidak bisa dibaca akan masuk ke "Unsorted" untuk dirapikan manual.
-          </p>
-          <div className="mt-4 flex justify-center">{importButton()}</div>
-        </div>
       ) : search ? (
-        filteredAnime.length === 0 ? (
+        searchResults.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-xs text-muted-foreground">
             Tidak ada anime yang cocok dengan "{query.trim()}".
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {filteredAnime.map((anime) => (
+            {searchResults.map(({ source, anime }) => (
               <AnimeCard
-                key={anime.title}
+                key={`${source}:${anime.title}`}
                 anime={anime}
-                onOpen={() => openAnime(anime.title)}
+                badge={SOURCE_LABELS[source]}
+                onOpen={() => openAnime(source, anime.title)}
               />
             ))}
           </div>
         )
+      ) : !path.source ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {SOURCE_ORDER.map((source) => (
+            <SourceFolderCard
+              key={source}
+              source={source}
+              animeCount={groupedBySource[source].length}
+              fileCount={bySource[source].length}
+              totalSize={bySource[source].reduce(
+                (sum, file) => sum + (file.fileSize || 0),
+                0,
+              )}
+              onOpen={() => openSource(source)}
+            />
+          ))}
+        </div>
       ) : selectedSeason ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>
-              {selectedSeason.files.length} episode · Season{" "}
+              {selectedSeason.files.length} file · Season{" "}
               {selectedSeason.season}
             </span>
           </div>
@@ -1040,6 +1234,7 @@ function LibraryView({ status }) {
               season={season}
               onOpen={() =>
                 setPath({
+                  source: path.source,
                   animeTitle: selectedAnime.title,
                   season: season.season,
                 })
@@ -1047,13 +1242,32 @@ function LibraryView({ status }) {
             />
           ))}
         </div>
+      ) : sourceList.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-14 text-center">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-border bg-muted">
+            <FolderOpen className="size-6" />
+          </div>
+          <h2 className="mt-4 text-sm font-semibold">
+            {SOURCE_LABELS[path.source]} masih kosong
+          </h2>
+          <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">
+            Impor file yang sudah ada di{" "}
+            {path.source === "gudang"
+              ? "channel Gudang Pribadi"
+              : "Saved Messages"}
+            , atau unggah file baru.
+          </p>
+          <div className="mt-4 flex justify-center">
+            {importButton(path.source)}
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {grouped.map((anime) => (
+          {sourceList.map((anime) => (
             <AnimeCard
               key={anime.title}
               anime={anime}
-              onOpen={() => openAnime(anime.title)}
+              onOpen={() => openAnime(path.source, anime.title)}
             />
           ))}
         </div>
