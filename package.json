@@ -15,6 +15,7 @@
     "apk:align": "zipalign -v -f 4 src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk daily-tracker.apk",
     "apk:sign": "apksigner sign --ks /home/kingmrx/android-keys/daily-tracker.keystore --out daily-tracker-signed.apk daily-tracker.apk",
     "apk:release": "npm run apk:align && npm run apk:sign",
+    "apk:release-local": "node scripts/sign-apk.mjs",
     "tauri-delete": "sudo apt remove --purge daily-tracker && rm -rf ~/.local/share/com.abdulhawari.daily-tracker ~/.config/com.abdulhawari.daily-tracker ~/.cache/com.abdulhawari.daily-tracker ~/.local/share/daily-tracker ~/.config/daily-tracker ~/.cache/daily-tracker"
   },
   "dependencies": {
