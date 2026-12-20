@@ -73,7 +73,8 @@ function FacebookDownloaderSettings() {
         API menerima <code className="font-mono">POST</code> JSON{" "}
         <code className="font-mono">{'{ "url": "..." }'}</code> dan
         mengembalikan JSON berisi link <code className="font-mono">.mp4</code>.
-        API juga harus mengizinkan CORS.
+        Permintaan dikirim dari aplikasi (bukan browser), jadi API tidak perlu
+        mengizinkan CORS.
       </p>
     </div>
   );

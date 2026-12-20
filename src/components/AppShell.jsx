@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Bell,
+  Book,
   BookOpen,
   CalendarDays,
   Grid2x2,
@@ -48,6 +49,7 @@ const MORE_MENU_ITEMS = [
 const SOCIAL_QUICK_LINKS = [
   { to: "/github", label: "GitHub", icon: RiGithubFill },
   { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
+  { to: "/quran", label: "Qur'an", icon: Book },
 ];
 
 // Navbar desktop: menu utama tetap terlihat, sisanya masuk dropdown "Lainnya".
@@ -64,6 +66,7 @@ const DESKTOP_OVERFLOW_ITEMS = [
   { to: "/editor", label: "Editor", icon: BookOpen },
   { to: "/github", label: "GitHub", icon: RiGithubFill },
   { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
+  { to: "/quran", label: "Al-Qur'an", icon: Book },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 

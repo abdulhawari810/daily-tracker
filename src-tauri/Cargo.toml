@@ -37,7 +37,7 @@ chrono = { version = "0.4", features = ["serde"] }
 
 # Local Share (Wi-Fi Discovery & File Streaming)
 futures-util = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 libc = "0.2"
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"

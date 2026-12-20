@@ -21,6 +21,7 @@ import EditorPage from "./features/editor/EditorPage";
 import AnimePage from "./features/anime/AnimePage";
 import GithubPage from "./features/social/GithubPage";
 import FacebookPage from "./features/social/FacebookPage";
+import QuranPage from "./features/quran/QuranPage";
 import FloatingStopwatchPage from "./features/tools/FloatingStopwatchPage";
 
 const router = createBrowserRouter([
@@ -71,6 +72,10 @@ const router = createBrowserRouter([
       {
         path: "facebook",
         element: <FacebookPage />,
+      },
+      {
+        path: "quran",
+        element: <QuranPage />,
       },
       {
         path: "settings",

@@ -19,6 +19,7 @@ pub async fn start(listener: TcpListener, pool: SqlitePool) {
         .nest("/schedules", modules::schedules::routes())
         .nest("/finance", modules::finance::routes())
         .nest("/editor", modules::editor::routes())
+        .nest("/quran", modules::quran::routes())
         .nest("/backup", modules::backup::routes());
 
     let app = Router::new().nest("/api", api).layer(cors).with_state(pool);
