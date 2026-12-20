@@ -28,3 +28,5 @@ dist-ssr
 daily-tracker.apk
 daily-tracker-signed.apk
 daily-tracker-signed.apk.idsig
+
+daily-tracker-v*.apk
