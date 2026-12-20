@@ -7,7 +7,49 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { animeKeys } from "./useAnimeFiles";
 
-const baseName = (path) => path.split(/[\\/]/).pop() || path;
+function sanitizeFileName(raw) {
+  let name = String(raw || "");
+  for (let i = 0; i < 3 && name.includes("%"); i += 1) {
+    let decoded = name;
+    try {
+      decoded = decodeURIComponent(name);
+    } catch {
+      break;
+    }
+    if (decoded === name) break;
+    name = decoded;
+  }
+  name = name
+    .replace(/[\\/]/g, "_")
+    .replace(/%3A/gi, "_")
+    .replace(/%2F/gi, "_")
+    .trim();
+  return name || "file";
+}
+
+function baseName(path) {
+  const withoutQuery = path.split(/[?#]/)[0];
+  const segment = withoutQuery.split(/[\\/]/).pop() || withoutQuery;
+  return sanitizeFileName(segment);
+}
+
+/** Nama asli dari bridge Android (ContentResolver), fallback ke segmen URI. */
+function resolveFileName(path) {
+  if (path.startsWith("content://") && typeof window !== "undefined") {
+    const bridge = window.AndroidFileInfo;
+    if (bridge && typeof bridge.displayName === "function") {
+      try {
+        const name = bridge.displayName(path);
+        if (typeof name === "string" && name.trim()) {
+          return sanitizeFileName(name);
+        }
+      } catch {
+        // fallback di bawah
+      }
+    }
+  }
+  return baseName(path);
+}
 
 /**
  * Pilih banyak file lalu unggah berurutan ke channel "Gudang Pribadi".
@@ -64,9 +106,10 @@ export function useTelegramUpload({ onFinished } = {}) {
     if (!selected) return;
 
     const paths = Array.isArray(selected) ? selected : [selected];
+    const files = paths.map((path) => ({ path, name: resolveFileName(path) }));
     setItems(
-      paths.map((path) => ({
-        fileName: baseName(path),
+      files.map((file) => ({
+        fileName: file.name,
         status: "queued",
         uploaded: 0,
         total: 0,
@@ -74,7 +117,7 @@ export function useTelegramUpload({ onFinished } = {}) {
     );
     setBusy(true);
     try {
-      const result = await invoke("tg_upload_files", { paths });
+      const result = await invoke("tg_upload_files", { files });
 
       // Catat hasil upload ke library lokal (folder Gudang Pribadi).
       for (const file of result.files || []) {

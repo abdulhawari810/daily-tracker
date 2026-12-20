@@ -20,6 +20,7 @@ dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ### Fixed
 - Progress bar player tidak akurat saat diseret: posisi pratinjau tidak lagi ditimpa update pemutaran, dan seek ke Telegram dilakukan sekali saat pointer dilepas.
+- Nama file hasil upload dari Android kini memakai nama asli (`OpenableColumns.DISPLAY_NAME`), bukan URI ter-encode (`%3A`/`%2F`).
 
 ## [1.0.0] - 2026-12-19
 

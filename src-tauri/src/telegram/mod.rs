@@ -735,6 +735,14 @@ pub struct TgUploadProgress {
     error: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TgUploadFileInput {
+    pub path: String,
+    /// Nama asli file (dari ContentResolver di Android); fallback ke path.
+    pub name: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TgUploadedFile {
@@ -792,17 +800,75 @@ pub async fn tg_storage_channel(state: State<'_, TelegramState>) -> Result<Strin
     Ok(upload::STORAGE_CHANNEL_TITLE.to_string())
 }
 
-fn file_name_from_path(path: &str) -> String {
-    let without_query = path.split(['?', '#']).next().unwrap_or(path);
-    let name = without_query
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(without_query)
-        .trim();
-    if name.is_empty() {
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decode %XX (termasuk %3A dan %2F) sampai tidak ada perubahan.
+fn decode_percent_fully(value: &str) -> String {
+    let mut current = value.to_string();
+    for _ in 0..3 {
+        if !current.contains('%') {
+            break;
+        }
+        let bytes = current.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%'
+                && i + 2 < bytes.len()
+                && let (Some(hi), Some(lo)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2]))
+            {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        }
+        let decoded = String::from_utf8_lossy(&out).to_string();
+        if decoded == current {
+            break;
+        }
+        current = decoded;
+    }
+    current
+}
+
+/// Nama file aman: hasil decode, tanpa separator path, tanpa sisa %3A/%2F.
+fn sanitize_file_name(raw: &str) -> String {
+    let decoded = decode_percent_fully(raw.trim());
+    let cleaned = decoded
+        .replace(['/', '\\'], "_")
+        .replace("%3A", "_")
+        .replace("%3a", "_")
+        .replace("%2F", "_")
+        .replace("%2f", "_")
+        .trim()
+        .to_string();
+    if cleaned.is_empty() {
         "file".to_string()
     } else {
-        name.to_string()
+        cleaned
+    }
+}
+
+fn file_name_from_path(path: &str) -> String {
+    let without_query = path.split(['?', '#']).next().unwrap_or(path);
+    let decoded = decode_percent_fully(without_query);
+    let segment = decoded.rsplit(['/', '\\']).next().unwrap_or(&decoded);
+    sanitize_file_name(segment)
+}
+
+fn resolve_file_name(file: &TgUploadFileInput) -> String {
+    match file.name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) => sanitize_file_name(name),
+        None => file_name_from_path(&file.path),
     }
 }
 
@@ -858,9 +924,10 @@ async fn upload_one(
     peer: PeerRef,
     file_index: usize,
     total_files: usize,
-    path: &str,
+    input: &TgUploadFileInput,
 ) -> TgUploadedFile {
-    let file_name = file_name_from_path(path);
+    let path = input.path.as_str();
+    let file_name = resolve_file_name(input);
 
     let (mut reader, size) = match open_upload_source(app, path).await {
         Ok(source) => source,
@@ -957,9 +1024,9 @@ async fn upload_one(
 pub async fn tg_upload_files(
     app: tauri::AppHandle,
     state: State<'_, TelegramState>,
-    paths: Vec<String>,
+    files: Vec<TgUploadFileInput>,
 ) -> Result<TgUploadSummary, String> {
-    if paths.is_empty() {
+    if files.is_empty() {
         return Err("Tidak ada file yang dipilih.".to_string());
     }
 
@@ -976,17 +1043,17 @@ pub async fn tg_upload_files(
         source_peer(&client, &mut inner, SOURCE_GUDANG).await?
     };
 
-    let total_files = paths.len();
-    let mut files = Vec::with_capacity(total_files);
-    for (file_index, path) in paths.iter().enumerate() {
-        files.push(upload_one(&app, &client, peer, file_index, total_files, path).await);
+    let total_files = files.len();
+    let mut results = Vec::with_capacity(total_files);
+    for (file_index, input) in files.iter().enumerate() {
+        results.push(upload_one(&app, &client, peer, file_index, total_files, input).await);
     }
 
-    let uploaded = files.iter().filter(|file| file.message_id.is_some()).count();
-    let failed = files.len() - uploaded;
+    let uploaded = results.iter().filter(|file| file.message_id.is_some()).count();
+    let failed = results.len() - uploaded;
     Ok(TgUploadSummary {
         uploaded,
         failed,
-        files,
+        files: results,
     })
 }

@@ -1,6 +1,8 @@
 package com.kingmrx.daily_tracker
 
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -41,11 +43,68 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     // Bridge untuk VideoPlayer.jsx: window.AndroidImmersive.setImmersive(bool)
     webView.addJavascriptInterface(ImmersiveBridge(), "AndroidImmersive")
+    // Bridge untuk upload file: window.AndroidFileInfo.displayName(uri)
+    webView.addJavascriptInterface(FileInfoBridge(), "AndroidFileInfo")
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (hasFocus) applyImmersive(immersive)
+  }
+
+  /**
+   * Mengembalikan nama asli file yang dipilih dari file picker Android.
+   * Memakai ContentResolver + OpenableColumns.DISPLAY_NAME, dengan fallback
+   * ke segmen terakhir URI yang sudah di-decode.
+   */
+  private inner class FileInfoBridge {
+    @JavascriptInterface
+    fun displayName(uri: String): String = resolveDisplayName(uri)
+  }
+
+  private fun resolveDisplayName(uriString: String): String {
+    var name: String? = null
+    if (uriString.startsWith("content://")) {
+      try {
+        contentResolver.query(
+          Uri.parse(uriString),
+          arrayOf(OpenableColumns.DISPLAY_NAME),
+          null,
+          null,
+          null,
+        )?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0) name = cursor.getString(index)
+          }
+        }
+      } catch (_: Exception) {
+        // pakai fallback di bawah
+      }
+    }
+    if (name.isNullOrBlank()) {
+      name = Uri.parse(uriString).lastPathSegment
+    }
+    return sanitizeFileName(name ?: uriString)
+  }
+
+  /** Decode URL encoding dan pastikan tidak ada sisa %3A / %2F atau separator path. */
+  private fun sanitizeFileName(raw: String): String {
+    var name = raw
+    var attempts = 0
+    while (attempts < 3 && name.contains('%')) {
+      val decoded = try { Uri.decode(name) } catch (_: Exception) { name }
+      if (decoded == name) break
+      name = decoded
+      attempts++
+    }
+    name = name
+      .replace('/', '_')
+      .replace('\\', '_')
+      .replace("%3A", "_", ignoreCase = true)
+      .replace("%2F", "_", ignoreCase = true)
+      .trim()
+    return name.ifBlank { "file" }
   }
 
   private inner class ImmersiveBridge {
