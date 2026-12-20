@@ -8,9 +8,60 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Daily Tracker</title>
+    <style>
+      /* Splashscreen: arc spinner + judul, tampil sebelum React siap */
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #ffffff;
+        color: #0a0a0a;
+        transition: opacity 0.35s ease;
+      }
+      @media (prefers-color-scheme: dark) {
+        #splash {
+          background: #0a0a0a;
+          color: #fafafa;
+        }
+      }
+      #splash.splash-hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-title {
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .splash-spinner {
+        width: 46px;
+        height: 46px;
+        border-radius: 9999px;
+        border: 3px solid rgba(128, 128, 128, 0.25);
+        border-top-color: currentColor;
+        border-right-color: currentColor;
+        animation: splash-arc 0.8s linear infinite;
+      }
+      @keyframes splash-arc {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
 
   <body>
+    <div id="splash" aria-hidden="true">
+      <p class="splash-title">Daily Tracker</p>
+      <div class="splash-spinner"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

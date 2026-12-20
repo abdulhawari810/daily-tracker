@@ -1124,11 +1124,11 @@ export default function LocalSharePage() {
       {/* Overlay Pesan Error (tanpa Radix AlertDialog agar aman di Android WebView) */}
       {errorMsg && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
           onClick={() => setErrorMsg("")}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-lg space-y-4"
+            className="max-h-[calc(100vh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-lg space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
@@ -1149,11 +1149,11 @@ export default function LocalSharePage() {
       {/* Overlay Konfirmasi Hapus Riwayat (tanpa Radix AlertDialog agar aman di Android WebView) */}
       {clearHistoryOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
           onClick={() => setClearHistoryOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-lg space-y-4"
+            className="max-h-[calc(100vh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-lg space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Bell,
   BookOpen,
@@ -8,10 +8,12 @@ import {
   ListTodo,
   Monitor,
   Moon,
+  Play,
   Settings,
   Sun,
   Wallet,
   Wrench,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTodoReminder } from "@/features/todos/useTodoReminder";
@@ -20,31 +22,88 @@ import LocalShareOverlay from "@/features/tools/LocalShareOverlay";
 import { getUnreadCount, subscribeNotifications } from "@/lib/notifications";
 import { useTheme } from "@/lib/theme";
 
-const MOBILE_NAV_ITEMS = [
+// Bottom bar mobile: 2 menu kiri · FAB tengah · 2 menu kanan
+const BOTTOM_LEFT_ITEMS = [
+  { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
+  { to: "/todos", label: "Todo", icon: ListTodo },
+];
+
+const BOTTOM_RIGHT_ITEMS = [
+  { to: "/schedule", label: "Schedule", icon: CalendarDays },
+  { to: "/finance", label: "Finance", icon: Wallet },
+];
+
+// Semua halaman lain muncul di sheet saat FAB tengah ditekan
+const MORE_MENU_ITEMS = [
+  { to: "/editor", label: "Editor", icon: BookOpen },
+  { to: "/tools", label: "Tools", icon: Wrench },
+  { to: "/anime", label: "Anime", icon: Play },
+  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/notifications", label: "Notifikasi", icon: Bell },
+];
+
+const DESKTOP_NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/todos", label: "Todo", icon: ListTodo },
   { to: "/editor", label: "Editor", icon: BookOpen },
   { to: "/schedule", label: "Schedule", icon: CalendarDays },
   { to: "/finance", label: "Finance", icon: Wallet },
   { to: "/tools", label: "Tools", icon: Wrench },
-];
-
-const DESKTOP_NAV_ITEMS = [
-  ...MOBILE_NAV_ITEMS,
+  { to: "/anime", label: "Anime", icon: Play },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
+
+function BottomNavIcon({ item }) {
+  const Icon = item.icon;
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      aria-label={item.label}
+      title={item.label}
+      className={({ isActive }) =>
+        `mx-auto flex size-11 items-center justify-center rounded-xl transition-colors ${
+          isActive
+            ? "bg-foreground text-background"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+        }`
+      }
+    >
+      <Icon className="size-5" />
+    </NavLink>
+  );
+}
 
 export default function AppShell() {
   useTodoReminder();
   useScheduleReminder();
   const { theme, cycleTheme } = useTheme();
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     return subscribeNotifications((items) => {
       setUnreadCount(items.filter((n) => !n.read).length);
     });
   }, []);
+
+  // Tutup sheet menu saat pindah halaman
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  // Tutup sheet menu dengan tombol Escape
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
+  const moreActive = MORE_MENU_ITEMS.some((item) => item.to === pathname);
 
   const ThemeIcon =
     theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
@@ -158,35 +217,88 @@ export default function AppShell() {
         <Outlet />
       </main>
 
-      {/* Mobile Bottom Navigation dengan safe-area-inset-bottom */}
+      {/* Mobile Bottom Navigation: 2 kiri · FAB · 2 kanan (gaya gambar ke-2) */}
       <nav
         aria-label="Navigasi Mobile"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background md:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background md:hidden"
       >
-        <div className="grid grid-cols-6 gap-1 px-1.5 py-1.5">
-          {MOBILE_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium ${
-                    isActive
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`
-                }
-              >
-                <Icon className="size-4" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
+          {BOTTOM_LEFT_ITEMS.map((item) => (
+            <BottomNavIcon key={item.to} item={item} />
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label={menuOpen ? "Tutup semua menu" : "Buka semua menu"}
+            aria-expanded={menuOpen}
+            className={`mx-auto flex size-12 items-center justify-center rounded-full transition-colors ${
+              menuOpen || moreActive
+                ? "bg-foreground text-background"
+                : "border border-border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            {menuOpen ? <X className="size-5" /> : <LayoutGrid className="size-5" />}
+          </button>
+
+          {BOTTOM_RIGHT_ITEMS.map((item) => (
+            <BottomNavIcon key={item.to} item={item} />
+          ))}
         </div>
       </nav>
+
+      {/* Sheet semua menu (muncul dari FAB tengah) */}
+      {menuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Semua menu"
+          className="fixed inset-0 z-40 md:hidden"
+        >
+          <button
+            type="button"
+            aria-label="Tutup menu"
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 bg-foreground/40"
+          />
+          <div className="animate-in fade-in slide-in-from-bottom-4 absolute inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] duration-200 rounded-t-3xl border border-b-0 border-border bg-background p-5">
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground">
+                  Navigasi
+                </p>
+                <h2 className="text-lg font-bold tracking-tight">Semua Menu</h2>
+              </div>
+              <span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {MORE_MENU_ITEMS.length} halaman
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {MORE_MENU_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-[11px] font-medium ${
+                        isActive
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`
+                    }
+                  >
+                    <Icon className="size-5" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

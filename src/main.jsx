@@ -18,6 +18,7 @@ import LocalSharePage from "./features/tools/LocalSharePage";
 import SettingsPage from "./features/settings/SettingsPage";
 import NotificationsPage from "./features/notifications/NotificationsPage";
 import EditorPage from "./features/editor/EditorPage";
+import AnimePage from "./features/anime/AnimePage";
 import FloatingStopwatchPage from "./features/tools/FloatingStopwatchPage";
 
 const router = createBrowserRouter([
@@ -58,6 +59,10 @@ const router = createBrowserRouter([
         element: <LocalSharePage />,
       },
       {
+        path: "anime",
+        element: <AnimePage />,
+      },
+      {
         path: "settings",
         element: <SettingsPage />,
       },
@@ -80,3 +85,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     </ThemeProvider>
   </React.StrictMode>,
 );
+
+// Sembunyikan splashscreen setelah UI React tampil.
+const splash = document.getElementById("splash");
+if (splash) {
+  window.setTimeout(() => {
+    splash.classList.add("splash-hide");
+    window.setTimeout(() => splash.remove(), 400);
+  }, 250);
+}

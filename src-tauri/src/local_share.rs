@@ -15,7 +15,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::AsyncWriteExt, sync::RwLock};
 use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
@@ -23,6 +23,9 @@ use uuid::Uuid;
 const DISCOVERY_PORT: u16 = 45678;
 const BEACON_INTERVAL_MS: u64 = 2500;
 const PEER_TTL_SECS: u64 = 10;
+// Peer offline tetap ditampilkan sebentar agar transisi online→offline terlihat,
+// lalu dibersihkan supaya tidak menumpuk jadi riwayat.
+const PEER_RETENTION_SECS: i64 = 300;
 // Batas waktu user memutuskan terima/tolak file masuk.
 const INCOMING_TIMEOUT_SECS: u64 = 120;
 
@@ -248,11 +251,33 @@ fn sanitize_filename(raw: &str) -> String {
     }
 }
 
+/// ID perangkat yang stabil antar-restart, supaya perangkat yang sama tidak
+/// muncul berkali-kali sebagai entri baru di daftar peer.
+fn load_or_create_device_id(app: &AppHandle) -> String {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let path = dir.join("local-share-device-id.txt");
+
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        let id = existing.trim().to_string();
+        if !id.is_empty() {
+            return id;
+        }
+    }
+
+    let id = Uuid::now_v7().to_string();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&path, &id);
+    id
+}
+
 pub fn init_state(app: AppHandle, download_dir: PathBuf, http_port: u16) -> LocalShareState {
     let _ = std::fs::create_dir_all(&download_dir);
     LocalShareState {
         self_info: DeviceInfo {
-            device_id: Uuid::now_v7().to_string(),
+            device_id: load_or_create_device_id(&app),
             device_name: detect_device_name(),
             os: current_os_label().to_string(),
             http_port,
@@ -516,11 +541,16 @@ pub fn start_udp_discovery(state: LocalShareState) {
                 }
             }
 
-            // Simpan peer selamanya (history); status online dihitung dari TTL.
-            // Tidak ada retain/remove lagi supaya perangkat tidak "menghilang".
+            // Satu kartu per perangkat: buang entri yang sudah lama tidak terlihat
+            // (bukan riwayat) dan gabungkan entri lama dengan identitas yang sama.
             let snapshot = {
                 let mut map = tauri::async_runtime::block_on(recv_state.peers.write());
+                let now_ms = Utc::now().timestamp_millis();
+                map.retain(|_, peer| now_ms - peer.last_seen_ms < PEER_RETENTION_SECS * 1000);
                 if let Some(peer) = incoming_peer {
+                    map.retain(|_, existing| {
+                        !(existing.device_name == peer.device_name && existing.ip == peer.ip)
+                    });
                     map.insert(peer.device_id.clone(), peer);
                 }
                 snapshot_peers(&map)

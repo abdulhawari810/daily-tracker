@@ -2,9 +2,10 @@ mod db;
 mod local_share;
 mod modules;
 mod server;
+mod telegram;
 
 use local_share::{DeviceInfo, LocalShareState, PeerDevice, ReceivedItem};
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State};
 
 struct ServerPort(u16);
 
@@ -130,6 +131,8 @@ async fn open_stopwatch_window(app: tauri::AppHandle) -> Result<(), String> {
 
     #[cfg(not(mobile))]
     {
+        use tauri::{WebviewUrl, WebviewWindowBuilder};
+
         if let Some(existing) = app.get_webview_window("stopwatch-float") {
             let _ = existing.show();
             let _ = existing.set_focus();
@@ -192,6 +195,11 @@ pub fn run() {
             std_listener.set_nonblocking(true)?;
             let port = std_listener.local_addr()?.port();
 
+            // Port HTTP lokal untuk streaming video Telegram (Range request)
+            let stream_std_listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+            stream_std_listener.set_nonblocking(true)?;
+            let stream_port = stream_std_listener.local_addr()?.port();
+
             // Jalankan Axum di background thread
             tauri::async_runtime::spawn(async move {
                 let listener = tokio::net::TcpListener::from_std(std_listener)
@@ -243,6 +251,30 @@ pub fn run() {
 
             app.manage(ServerPort(port));
             app.manage(share_state);
+
+            // --- Telegram: state + server streaming video ---
+            let telegram_cache_dir = app
+                .path()
+                .app_cache_dir()
+                .unwrap_or_else(|_| app_dir.join("cache"))
+                .join("telegram-video");
+            let _ = std::fs::create_dir_all(&telegram_cache_dir);
+
+            let telegram_state =
+                telegram::init(app_dir.clone(), stream_port, telegram_cache_dir);
+            let stream_ctx = telegram::stream_context(&telegram_state);
+
+            tauri::async_runtime::spawn(async move {
+                let listener = tokio::net::TcpListener::from_std(stream_std_listener)
+                    .expect("gagal membuat telegram stream listener");
+                if let Err(err) =
+                    axum::serve(listener, telegram::stream_router(stream_ctx)).await
+                {
+                    eprintln!("Telegram stream server error: {err}");
+                }
+            });
+
+            app.manage(telegram_state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -254,7 +286,18 @@ pub fn run() {
             send_file_to_peer,
             respond_incoming_share,
             open_stopwatch_window,
-            close_stopwatch_window
+            close_stopwatch_window,
+            telegram::tg_status,
+            telegram::tg_save_config,
+            telegram::tg_login_start,
+            telegram::tg_login_code,
+            telegram::tg_login_password,
+            telegram::tg_logout,
+            telegram::tg_list_media,
+            telegram::tg_thumbnail,
+            telegram::tg_stream_url,
+            telegram::tg_video_cache_size,
+            telegram::tg_clear_video_cache
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan tauri");

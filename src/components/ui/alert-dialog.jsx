@@ -25,7 +25,7 @@ function AlertDialogOverlay({ className, ...props }) {
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 [background-color:rgba(0,0,0,0.65)]",
+        "fixed inset-0 z-[70] [background-color:rgba(0,0,0,0.65)]",
         className,
       )}
       {...props}
@@ -40,7 +40,7 @@ function AlertDialogContent({ className, ...props }) {
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "bg-background fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 sm:max-w-lg",
+          "bg-background fixed top-[50%] left-[50%] z-[70] grid max-h-[calc(100vh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-lg border p-6 sm:max-w-lg",
           className,
         )}
         {...props}

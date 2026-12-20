@@ -1,7 +1,75 @@
-# Tauri + React
+# Daily Tracker
 
-This template should help get you started developing with Tauri and React in Vite.
+Aplikasi jejak harian pribadi — todo, jadwal, keuangan, catatan, tools, dan media library Anime dari Telegram. Dibangun dengan **Tauri 2 + React 19**, berjalan di **Linux desktop** dan **Android**.
 
-## Recommended IDE Setup
+## Fitur v1.0.0
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+### Produktivitas
+| Fitur | Keterangan |
+|---|---|
+| **Dashboard** | Ringkasan harian: waktu lokal, todo aktif, agenda terdekat, total saldo, cuaca |
+| **Todo** | Daftar tugas dengan pengingat dan notifikasi |
+| **Schedule** | Agenda dengan kategori, lokasi, tanggal/jam, dan reminder |
+| **Editor** | Catatan rich-text (Tiptap) dengan daftar entri |
+| **Finance** | Akun, transaksi, saldo, format Rupiah & bank Indonesia |
+| **Notifikasi** | Pusat notifikasi dengan badge unread |
+
+### Tools
+- **Local Share (Wi-Fi)** – kirim teks, file, gambar, video antar perangkat satu jaringan; discovery otomatis, riwayat transfer, file masuk ke folder Download
+- **Jam digital**, **Stopwatch** (floating window di desktop, Picture-in-Picture di Android), **Kalkulator**, **Password generator**
+- **Cuaca** – prakiraan kota dengan pencarian (Open-Meteo)
+
+### Anime — Media Library Telegram
+- Login akun Telegram pribadi via MTProto (grammers): API ID/Hash → nomor HP → OTP → 2FA
+- Sesi tersimpan permanen, tidak perlu login ulang setiap membuka aplikasi
+- Library dari **Saved Messages**: statistik video & ukuran, pencarian, grid/list, thumbnail, pagination
+- **Streaming** lewat server HTTP lokal dengan Range Request + cache chunk di disk
+- **Player kustom**: play/pause, prev/next, ±10 detik, volume, kecepatan 0.5x–2x, PiP, fullscreen, mode landscape, kunci layar, wake lock, progress buffered, autoplay berikutnya, keyboard shortcut
+
+### Umum
+- Bottom navigation mobile dengan FAB tengah untuk semua halaman
+- Tema light / dark / system (desain monokrom)
+- Export & import backup data (JSON) dengan mode merge/replace
+- Offline-first: data tersimpan di SQLite lokal perangkat
+
+## Tech Stack
+
+**Frontend**
+- React 19, Vite 8, React Router 7
+- TanStack Query 5, Tailwind CSS 3, Radix UI, lucide-react
+- Tiptap 3 (editor rich-text)
+
+**Backend (Tauri / Rust)**
+- Tauri 2 (desktop + Android)
+- Axum 0.7 (API lokal & server streaming), Tokio
+- SQLx + SQLite
+- grammers 0.12 (MTProto Telegram, pure Rust)
+- Reqwest, Chrono, UUID
+
+## Development
+
+```bash
+npm install
+npm run tauri dev        # jalankan desktop
+npm run tauri-apk        # build APK Android
+npm run tauri-build-deb  # build .deb Linux
+npm run apk:release      # align + sign APK
+```
+
+Lihat `package.json` untuk seluruh script build.
+
+## Struktur Singkat
+
+```
+src/                  # Frontend React
+  features/           # dashboard, todos, schedules, finance, editor, tools, anime, ...
+  components/         # AppShell + komponen UI
+src-tauri/            # Backend Rust
+  src/modules/        # modul API per fitur (Axum)
+  src/telegram/       # integrasi Telegram + streaming video
+  src/local_share.rs  # transfer file via Wi-Fi
+```
+
+## Lisensi
+
+Project pribadi. Lihat `CHANGELOG.md` untuk riwayat perubahan.

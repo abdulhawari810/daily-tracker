@@ -654,12 +654,12 @@ export default function SchedulePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-schedule-dialog-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center lg:hidden"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:items-center lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) resetForm();
           }}
         >
-          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-5">
+          <div className="max-h-[calc(100vh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5">
             <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <CalendarDays className="size-4" />

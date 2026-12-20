@@ -1332,12 +1332,12 @@ export default function FinancePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-tx-dialog-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center lg:hidden"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:items-center lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) resetTxForm();
           }}
         >
-          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-5">
+          <div className="max-h-[calc(100vh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5">
             <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
               <span
                 id="mobile-tx-dialog-title"
@@ -1375,12 +1375,12 @@ export default function FinancePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="mobile-acc-dialog-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center lg:hidden"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:items-center lg:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) resetAccForm();
           }}
         >
-          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-5">
+          <div className="max-h-[calc(100vh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5">
             <div className="mb-3 flex items-center justify-between border-b border-border pb-3">
               <span
                 id="mobile-acc-dialog-title"

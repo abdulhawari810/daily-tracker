@@ -24,8 +24,7 @@ import {
 
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
+import { Button } from "@/components/ui/button";import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -35,6 +34,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+
+// Android file picker membutuhkan "*/*" agar .json tidak diblokir.
+// Di Linux (WebKitGTK/GTK) filter MIME "*/*" justru menyembunyikan file,
+// jadi pakai ekstensi + mime json.
+const IS_ANDROID =
+  typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
 function buildFilename() {
   const now = new Date();
@@ -103,6 +108,91 @@ function validateBackupShape(raw) {
       finance_transactions: finance_transactions.length,
     },
   };
+}
+
+function formatStorage(bytes) {
+  if (!bytes) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
+  const value = bytes / 1024 ** i;
+  return `${value >= 100 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
+}
+
+function VideoCacheCard() {
+  const [size, setSize] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  const refresh = async () => {
+    try {
+      setSize(await invoke("tg_video_cache_size"));
+    } catch (err) {
+      setNote(String(err));
+    }
+  };
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const clear = async () => {
+    setBusy(true);
+    setNote("");
+    try {
+      const freed = await invoke("tg_clear_video_cache");
+      setSize(0);
+      setNote(`Cache dibersihkan: ${formatStorage(freed)} dibebaskan.`);
+    } catch (err) {
+      setNote(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="md:col-span-12 rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-9 items-center justify-center rounded-xl border border-border bg-muted">
+            <Database className="size-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold">Cache Video Anime</h2>
+            <p className="text-[11px] text-muted-foreground">
+              Chunk video hasil streaming disimpan sementara di perangkat (maks.
+              2 GB, yang tertua dibuang otomatis).
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-lg border border-border bg-muted/50 px-2.5 py-1 text-xs font-semibold tabular-nums">
+            {size === null ? "..." : formatStorage(size)}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={clear}
+            disabled={busy || size === 0}
+            className="h-8 gap-1.5 text-xs"
+          >
+            {busy ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            Bersihkan
+          </Button>
+        </div>
+      </div>
+      {note && (
+        <p className="mt-3 text-[11px] text-muted-foreground">{note}</p>
+      )}
+    </section>
+  );
 }
 
 export default function SettingsPage() {
@@ -662,7 +752,7 @@ export default function SettingsPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="*/*"
+                accept={IS_ANDROID ? "*/*" : ".json,application/json"}
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -807,6 +897,9 @@ export default function SettingsPage() {
             Android lalu memilihnya langsung dari daftar atau lewat tombol Browse.
           </p>
         </section>
+
+        {/* 4. CACHE VIDEO ANIME */}
+        <VideoCacheCard />
       </div>
 
       {/* Konfirmasi Mode Replace */}

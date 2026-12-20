@@ -8,75 +8,78 @@
  * Dioptimalkan untuk GPU/CPU rendah: tanpa blur berat & shadow berlapis.
  */
 @layer base {
-  :root {
-    --background: 250, 250, 250;
-    --foreground: 10, 10, 10;
-    --card: 255, 255, 255;
-    --card-foreground: 10, 10, 10;
-    --popover: 255, 255, 255;
-    --popover-foreground: 10, 10, 10;
-    --primary: 10, 10, 10;
-    --primary-foreground: 250, 250, 250;
-    --secondary: 244, 244, 245;
-    --secondary-foreground: 24, 24, 27;
-    --muted: 244, 244, 245;
-    --muted-foreground: 113, 113, 122;
-    --accent: 244, 244, 245;
-    --accent-foreground: 10, 10, 10;
-    --destructive: 24, 24, 27;
-    --destructive-foreground: 250, 250, 250;
-    --border: 228, 228, 231;
-    --input: 228, 228, 231;
-    --ring: 10, 10, 10;
-    --radius: 0.75rem;
-  }
+    :root {
+        --background: 250, 250, 250;
+        --foreground: 10, 10, 10;
+        --card: 255, 255, 255;
+        --card-foreground: 10, 10, 10;
+        --popover: 255, 255, 255;
+        --popover-foreground: 10, 10, 10;
+        --primary: 10, 10, 10;
+        --primary-foreground: 250, 250, 250;
+        --secondary: 244, 244, 245;
+        --secondary-foreground: 24, 24, 27;
+        --muted: 244, 244, 245;
+        --muted-foreground: 113, 113, 122;
+        --accent: 244, 244, 245;
+        --accent-foreground: 10, 10, 10;
+        --destructive: 24, 24, 27;
+        --destructive-foreground: 250, 250, 250;
+        --border: 228, 228, 231;
+        --input: 228, 228, 231;
+        --ring: 10, 10, 10;
+        --radius: 0.75rem;
+    }
 
-  .dark {
-    --background: 9, 9, 11;
-    --foreground: 250, 250, 250;
-    --card: 18, 18, 21;
-    --card-foreground: 250, 250, 250;
-    --popover: 18, 18, 21;
-    --popover-foreground: 250, 250, 250;
-    --primary: 250, 250, 250;
-    --primary-foreground: 9, 9, 11;
-    --secondary: 32, 32, 36;
-    --secondary-foreground: 250, 250, 250;
-    --muted: 32, 32, 36;
-    --muted-foreground: 161, 161, 170;
-    --accent: 39, 39, 42;
-    --accent-foreground: 250, 250, 250;
-    --destructive: 228, 228, 231;
-    --destructive-foreground: 9, 9, 11;
-    --border: 39, 39, 42;
-    --input: 39, 39, 42;
-    --ring: 250, 250, 250;
-  }
+    .dark {
+        --background: 9, 9, 11;
+        --foreground: 250, 250, 250;
+        --card: 18, 18, 21;
+        --card-foreground: 250, 250, 250;
+        --popover: 18, 18, 21;
+        --popover-foreground: 250, 250, 250;
+        --primary: 250, 250, 250;
+        --primary-foreground: 9, 9, 11;
+        --secondary: 32, 32, 36;
+        --secondary-foreground: 250, 250, 250;
+        --muted: 32, 32, 36;
+        --muted-foreground: 161, 161, 170;
+        --accent: 39, 39, 42;
+        --accent-foreground: 250, 250, 250;
+        --destructive: 228, 228, 231;
+        --destructive-foreground: 9, 9, 11;
+        --border: 39, 39, 42;
+        --input: 39, 39, 42;
+        --ring: 250, 250, 250;
+    }
 
-  * {
-    @apply border-border;
-  }
+    * {
+        @apply border-border;
+    }
 
-  html,
-  body {
-    /* `hidden` sebagai fallback, `clip` untuk browser modern.
+    html,
+    body {
+        /* `hidden` sebagai fallback, `clip` untuk browser modern.
        `overflow-x: hidden` memaksa overflow-y menghitung jadi `auto`, sehingga
        root menjadi scroll container dan wheel bisa tersedot di WebKitGTK. */
-    overflow-x: hidden;
-    overflow-x: clip;
-    max-width: 100%;
-    -webkit-tap-highlight-color: transparent;
-  }
+        overflow-x: hidden;
+        overflow-x: clip;
+        max-width: 100%;
+        -webkit-tap-highlight-color: transparent;
+        margin: 0;
+        padding: 0;
+        background: #000;
+    }
 
-  body {
-    @apply bg-background text-foreground selection:bg-foreground selection:text-background;
-    font-family:
-      system-ui,
-      -apple-system,
-      sans-serif;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
+    body {
+        @apply bg-background text-foreground selection:bg-foreground selection:text-background;
+        font-family:
+            system-ui,
+            -apple-system,
+            sans-serif;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
 }
 
 /* Hanya untuk layar sentuh/mobile: cegah pull-to-refresh & rubber-band.
@@ -84,31 +87,31 @@
    di elemen root membuat mouse-wheel diabaikan sehingga halaman tidak bisa di-scroll.
    Ref: WebKit bug 65972, https://bugs.webkit.org/show_bug.cgi?id=176454 */
 @media (pointer: coarse) {
-  html,
-  body {
-    overscroll-behavior-y: none;
-  }
+    html,
+    body {
+        overscroll-behavior-y: none;
+    }
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Editor novel (TipTap) */
 .novel-editor-content {
-  min-height: 320px;
-  outline: none;
-  line-height: 1.8;
+    min-height: 320px;
+    outline: none;
+    line-height: 1.8;
 }
 
 .novel-editor-content p {
-  margin: 0 0 0.9em;
+    margin: 0 0 0.9em;
 }
 
 .novel-editor-content p:last-child {
-  margin-bottom: 0;
+    margin-bottom: 0;
 }
 
 .novel-editor-content:focus {
-  outline: none;
+    outline: none;
 }
