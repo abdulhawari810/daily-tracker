@@ -1,11 +1,10 @@
-// Pengelola tautan akun sosial (GitHub / Facebook), disimpan di localStorage.
+// Pengelola tautan akun sosial (GitHub), disimpan di localStorage.
 import { useEffect, useState } from "react";
 
 const STORAGE_KEY = "daily-tracker.social-links";
 
 const BASES = {
   github: "https://github.com",
-  facebook: "https://facebook.com",
 };
 
 export function getSocialLinks() {

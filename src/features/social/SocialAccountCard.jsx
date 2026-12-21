@@ -76,7 +76,7 @@ export function GithubProfilePreview({ username }) {
   );
 }
 
-/** Kartu kaitkan/lepas akun untuk satu platform (GitHub / Facebook). */
+/** Kartu kaitkan/lepas akun untuk satu platform (mis. GitHub). */
 export function SocialAccountCard({ id, label, icon: Icon, note, children }) {
   const links = useSocialLinks();
   const value = links[id] || "";

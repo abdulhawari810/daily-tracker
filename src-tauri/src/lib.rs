@@ -1,8 +1,8 @@
 mod db;
+mod downloads;
 mod local_share;
 mod modules;
 mod server;
-mod social;
 mod telegram;
 
 use local_share::{DeviceInfo, LocalShareState, PeerDevice, ReceivedItem};
@@ -303,7 +303,7 @@ pub fn run() {
             telegram::tg_clear_video_cache,
             telegram::tg_storage_channel,
             telegram::tg_upload_files,
-            social::fb_video_links
+            downloads::download_url
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan tauri");

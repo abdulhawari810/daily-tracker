@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { RiGithubFill } from "@remixicon/react";
 import {
@@ -13,6 +14,7 @@ import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { FastInput } from "@/components/ui/fast-input";
+import { useToast } from "@/components/ui/toast";
 import { githubUsername, useSocialLinks } from "./socialLinks";
 import { saveSocialSetting, useSocialSettings } from "./socialSettings";
 
@@ -84,6 +86,25 @@ export default function GithubPage() {
   const settings = useSocialSettings();
   const username = githubUsername(links.github);
   const [repoDraft, setRepoDraft] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
+  const { success, error: errorToast } = useToast();
+
+  const downloadAsset = async (asset) => {
+    setDownloadingId(asset.id);
+    try {
+      const path = await invoke("download_url", {
+        url: asset.browser_download_url,
+        filename: asset.name,
+      });
+      success(`${asset.name} tersimpan ke folder Download.`, {
+        description: path,
+      });
+    } catch (err) {
+      errorToast(String(err));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const reposQuery = useQuery({
     queryKey: ["github-repo-list", username],
@@ -295,13 +316,16 @@ export default function GithubPage() {
                         <Button
                           type="button"
                           size="sm"
-                          onClick={() =>
-                            openUrl(asset.browser_download_url).catch(() => {})
-                          }
+                          onClick={() => downloadAsset(asset)}
+                          disabled={downloadingId === asset.id}
                           className="h-7 shrink-0 gap-1 px-2 text-[11px]"
                         >
-                          <Download className="size-3" />
-                          Unduh
+                          {downloadingId === asset.id ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <Download className="size-3" />
+                          )}
+                          {downloadingId === asset.id ? "..." : "Unduh"}
                         </Button>
                       </div>
                     ))}

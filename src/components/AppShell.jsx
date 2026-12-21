@@ -17,7 +17,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { RiFacebookFill, RiGithubFill } from "@remixicon/react";
+import { RiGithubFill } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { useTodoReminder } from "@/features/todos/useTodoReminder";
 import { useScheduleReminder } from "@/features/schedules/useScheduleReminder";
@@ -48,7 +48,6 @@ const MORE_MENU_ITEMS = [
 // Ikon cepat sosial di sheet menu
 const SOCIAL_QUICK_LINKS = [
   { to: "/github", label: "GitHub", icon: RiGithubFill },
-  { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
   { to: "/quran", label: "Qur'an", icon: Book },
 ];
 
@@ -65,7 +64,6 @@ const DESKTOP_PRIMARY_ITEMS = [
 const DESKTOP_OVERFLOW_ITEMS = [
   { to: "/editor", label: "Editor", icon: BookOpen },
   { to: "/github", label: "GitHub", icon: RiGithubFill },
-  { to: "/facebook", label: "Facebook", icon: RiFacebookFill },
   { to: "/quran", label: "Al-Qur'an", icon: Book },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
@@ -98,6 +96,7 @@ export default function AppShell() {
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
   const [menuOpen, setMenuOpen] = useState(false);
   const [desktopMoreOpen, setDesktopMoreOpen] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
   const desktopMoreRef = useRef(null);
   const { pathname } = useLocation();
 
@@ -141,6 +140,31 @@ export default function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
+
+  // Sembunyikan bottom nav selama keyboard aktif (input fokus) agar
+  // tidak menutupi konten di tengah layar saat mengetik.
+  useEffect(() => {
+    const isEditable = (element) =>
+      element instanceof HTMLElement &&
+      (element.tagName === "INPUT" ||
+        element.tagName === "TEXTAREA" ||
+        element.tagName === "SELECT" ||
+        element.isContentEditable);
+
+    const onFocusIn = (event) => {
+      if (isEditable(event.target)) setInputFocused(true);
+    };
+    const onFocusOut = () => {
+      window.setTimeout(() => setInputFocused(isEditable(document.activeElement)), 0);
+    };
+
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
 
   const moreActive = MORE_MENU_ITEMS.some((item) => item.to === pathname);
   const desktopOverflowActive = DESKTOP_OVERFLOW_ITEMS.some(
@@ -304,7 +328,9 @@ export default function AppShell() {
       <nav
         aria-label="Navigasi Mobile"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background md:hidden ${
+          inputFocused ? "hidden" : ""
+        }`}
       >
         <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
           {BOTTOM_LEFT_ITEMS.map((item) => (

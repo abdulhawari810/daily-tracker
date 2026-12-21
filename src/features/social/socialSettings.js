@@ -1,4 +1,4 @@
-// Pengaturan integrasi sosial (API downloader, repo GitHub terpilih),
+// Pengaturan integrasi sosial (repo GitHub terpilih),
 // disimpan di localStorage perangkat.
 import { useEffect, useState } from "react";
 
