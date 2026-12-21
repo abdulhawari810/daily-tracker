@@ -1,6 +1,6 @@
 [package]
 name = "daily-tracker"
-version = "1.0.9"
+version = "1.0.10"
 description = "Ini adalah aplikasi jejak harian pekerjaan anda, agar mudah dilacak dan mudah mengelola pekerjaan anda tiap harinya."
 authors = ["Abdulhawari"]
 edition = "2024"
