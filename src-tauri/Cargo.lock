@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "daily-tracker"
-version = "1.0.10"
+version = "1.0.11"
 dependencies = [
  "axum",
  "base64 0.23.1",

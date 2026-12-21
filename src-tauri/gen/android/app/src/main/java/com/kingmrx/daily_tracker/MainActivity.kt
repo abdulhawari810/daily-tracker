@@ -1,12 +1,17 @@
 package com.kingmrx.daily_tracker
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +20,10 @@ import kotlin.math.max
 
 class MainActivity : TauriActivity() {
   private var immersive = false
+
+  private companion object {
+    const val PERMISSION_REQUEST_CODE = 4242
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -37,6 +46,37 @@ class MainActivity : TauriActivity() {
     }
 
     applyImmersive(false)
+
+    // Minta izin berbahaya (kamera, lokasi, mikrofon, kontak, media) saat runtime.
+    // Deklarasi di AndroidManifest saja tidak cukup sejak Android 6.
+    content.post { requestRuntimePermissions() }
+  }
+
+  private fun requestRuntimePermissions() {
+    val wanted = mutableListOf(
+      Manifest.permission.CAMERA,
+      Manifest.permission.ACCESS_FINE_LOCATION,
+      Manifest.permission.ACCESS_COARSE_LOCATION,
+      Manifest.permission.RECORD_AUDIO,
+      Manifest.permission.READ_CONTACTS,
+      Manifest.permission.WRITE_CONTACTS,
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      wanted += listOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+      )
+    } else {
+      wanted += Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    val missing = wanted
+      .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+      .toTypedArray()
+    if (missing.isNotEmpty()) {
+      ActivityCompat.requestPermissions(this, missing, PERMISSION_REQUEST_CODE)
+    }
   }
 
   override fun onWebViewCreate(webView: WebView) {
